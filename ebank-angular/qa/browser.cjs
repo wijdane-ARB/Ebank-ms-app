@@ -170,12 +170,10 @@ async function run() {
       await safeScreenshot(infra,'infra-02-swagger');
       check('Eureka et documentation Swagger affichés dans le navigateur');
       if (process.env.KC_BOOTSTRAP_ADMIN_USERNAME && process.env.KC_BOOTSTRAP_ADMIN_PASSWORD) {
-        await infra.goto('http://localhost:18089/admin/ebank-realm/console/',{waitUntil:'domcontentloaded'});
+        await infra.goto('http://localhost:18089/admin/master/console/#/ebank-realm/roles',{waitUntil:'domcontentloaded'});
         await infra.locator('#username').fill(process.env.KC_BOOTSTRAP_ADMIN_USERNAME);
         await infra.locator('#password').fill(process.env.KC_BOOTSTRAP_ADMIN_PASSWORD);
         await infra.locator('#kc-login').click();
-        await visible(infra.getByRole('link',{name:'Realm settings'}).first());
-        await infra.getByRole('link',{name:'Realm roles'}).first().click();
         await visible(infra.getByText('CONSEILLER',{exact:true}).first());
         await safeScreenshot(infra,'infra-03-keycloak-roles');
         check('Realm et rôles de démonstration visibles dans la console Keycloak');

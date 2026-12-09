@@ -1,0 +1,20 @@
+# Captures du laboratoire E-Bank
+
+Captures du **navigateur réel sur la pile native**, avec comptes de
+démonstration uniquement. Aucun mot de passe, JWT, code ou lien à usage
+unique n’est affiché. La ligne « Telegram » provient du test d’intégration
+avec une identité fictive et le vrai protocole MCP, pas d’une discussion
+effectuée via le réseau Telegram.
+
+| Écran | Capture |
+| --- | --- |
+| Accueil et connexion au realm | [Accueil](angular-01-accueil.png) · [Keycloak](angular-02-login-keycloak.png) |
+| Comptes et demande de crédit | [Comptes](angular-03-espace-client.png) · [Formulaire](angular-04-formulaire-credit.png) · [Récapitulatif](angular-05-recapitulatif.png) |
+| Référence générée et historique commun | [Confirmation](angular-06-demande-confirmee.png) · [Historique](angular-07-historique.png) |
+| Association et contrôle d’accès | [Association Telegram](angular-08-association-telegram.png) · [Accès refusé](angular-09-acces-refuse.png) |
+| Conseiller : indicateurs, filtre, décisions | [Tableau de bord](angular-10-conseiller.png) · [Période](angular-11-filtre-date.png) · [Acceptation et refus](angular-12-decisions.png) |
+| Infrastructure | [Eureka](infra-01-eureka.png) · [Swagger](infra-02-swagger.png) · [Realm et rôles Keycloak](infra-03-keycloak-roles.png) |
+| Preuve d’intégration | [Rendu des sorties réelles des tests](infra-04-verification.png) |
+
+Aucune capture ne prétend montrer des conteneurs Docker en marche ni une
+conversation Telegram en ligne. Voir [VERIFICATION.md](../VERIFICATION.md).
