@@ -1,0 +1,155 @@
+name: ebank-lab
+
+x-identity: &identity
+  EBANK_ISSUER: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}/realms/ebank-realm
+  EBANK_JWKS: http://keycloak:8080/realms/ebank-realm/protocol/openid-connect/certs
+  EUREKA_URL: http://discovery:8761/eureka/
+
+x-spring-health: &spring-health
+  interval: 10s
+  timeout: 5s
+  retries: 18
+  start_period: 45s
+  test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/$${HTTP_PORT}; printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+
+services:
+  discovery:
+    build: ./dicovery-sevice
+    ports: ["127.0.0.1:${EBANK_DISCOVERY_PORT:-18761}:8761"]
+    environment:
+      HTTP_PORT: 8761
+    healthcheck: *spring-health
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${EBANK_ADMIN_USERNAME:-ebank-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${EBANK_ADMIN_PASSWORD:?Configuration du mot de passe admin requise}
+      EBANK_AMAL_PASSWORD: ${EBANK_AMAL_PASSWORD:?Mot de passe Amal requis}
+      EBANK_SAMIR_PASSWORD: ${EBANK_SAMIR_PASSWORD:?Mot de passe Samir requis}
+      EBANK_CONSEILLER_PASSWORD: ${EBANK_CONSEILLER_PASSWORD:?Mot de passe conseiller requis}
+      EBANK_GESTIONNAIRE_PASSWORD: ${EBANK_GESTIONNAIRE_PASSWORD:?Mot de passe gestionnaire requis}
+      EBANK_FRONTEND_ORIGIN: ${EBANK_FRONTEND_ORIGIN:-http://localhost:4200}
+      KC_HOSTNAME: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}
+      KC_HEALTH_ENABLED: "true"
+    ports: ["127.0.0.1:${EBANK_KEYCLOAK_PORT:-18089}:8080"]
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./keycloak/ebank-realm-realm.json:/opt/keycloak/data/import/ebank-realm-realm.json:ro
+    healthcheck:
+      <<: *spring-health
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+
+  customer:
+    build: ./Customer-Service
+    environment:
+      <<: *identity
+      HTTP_PORT: 8056
+      EBANK_H2_URL: jdbc:h2:file:/data/customer
+    volumes: [customer-data:/data]
+    depends_on:
+      discovery: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck: *spring-health
+
+  ebank-service:
+    build: ./ebank-service
+    environment:
+      <<: *identity
+      HTTP_PORT: 8057
+      EBANK_H2_URL: jdbc:h2:file:/data/accounts
+      EBANK_CUSTOMER_URL: http://customer:8056
+    volumes: [accounts-data:/data]
+    depends_on:
+      customer: {condition: service_healthy}
+    healthcheck: *spring-health
+
+  postgres:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_DB: ebank_credit
+      POSTGRES_USER: ebank_credit
+      POSTGRES_PASSWORD: ${EBANK_POSTGRES_PASSWORD:?Mot de passe PostgreSQL requis}
+    volumes: [credit-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ebank_credit -d ebank_credit"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  credit-service:
+    build: ./credit-service
+    ports: ["127.0.0.1:${EBANK_SWAGGER_PORT:-8058}:8058"]
+    environment:
+      <<: *identity
+      HTTP_PORT: 8058
+      EBANK_CUSTOMER_URL: http://customer:8056
+      EBANK_CREDIT_DB_URL: jdbc:postgresql://postgres:5432/ebank_credit
+      EBANK_CREDIT_DB_USER: ebank_credit
+      EBANK_CREDIT_DB_PASSWORD: ${EBANK_POSTGRES_PASSWORD:?Mot de passe PostgreSQL requis}
+      EBANK_BOT_KEY: ${EBANK_BOT_KEY:?Clé Telegram interne requise}
+      EBANK_MCP_KEY: ${EBANK_MCP_KEY:?Clé MCP interne requise}
+      EBANK_TELEGRAM_BOT_USERNAME: ${EBANK_TELEGRAM_BOT_USERNAME:-}
+      EBANK_FRONTEND_ORIGIN: ${EBANK_FRONTEND_ORIGIN:-http://localhost:4200}
+    depends_on:
+      customer: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck: *spring-health
+
+  gateway:
+    build: ./gateway-service
+    ports: ["127.0.0.1:${EBANK_GATEWAY_PORT:-9999}:9999"]
+    environment:
+      <<: *identity
+      HTTP_PORT: 9999
+      EBANK_FRONTEND_ORIGIN: ${EBANK_FRONTEND_ORIGIN:-http://localhost:4200}
+    depends_on:
+      ebank-service: {condition: service_healthy}
+      credit-service: {condition: service_healthy}
+    healthcheck: *spring-health
+
+  mcp-server:
+    build: ./mcp-server
+    environment:
+      EBANK_MCP_KEY: ${EBANK_MCP_KEY:?Clé MCP interne requise}
+      MCP_BOT_SECRET: ${MCP_BOT_SECRET:?Clé d’accès MCP requise}
+      CREDIT_BASE_URL: http://credit-service:8058
+    depends_on:
+      credit-service: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8062/health',timeout=2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  telegram-bot:
+    build: ./telegram-bot
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      EBANK_BOT_KEY: ${EBANK_BOT_KEY:?Clé Telegram interne requise}
+      MCP_BOT_SECRET: ${MCP_BOT_SECRET:?Clé d’accès MCP requise}
+      CREDIT_BASE_URL: http://credit-service:8058
+      MCP_URL: http://mcp-server:8062/mcp
+    depends_on:
+      mcp-server: {condition: service_healthy}
+
+  angular:
+    build: ./ebank-angular
+    ports: ["127.0.0.1:${EBANK_WEB_PORT:-4200}:80"]
+    environment:
+      EBANK_GATEWAY_URL: http://gateway:9999
+      EBANK_KEYCLOAK_URL: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}
+    depends_on:
+      gateway: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  keycloak-data:
+  customer-data:
+  accounts-data:
+  credit-db:
