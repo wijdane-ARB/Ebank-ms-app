@@ -100,6 +100,7 @@ async function run() {
   });
   try {
     const amal = await browser.newPage({ viewport:{width:1400,height:940} });
+    amal.on('response', r => { const p=new URL(r.url()).pathname; if (p.startsWith('/api/')) console.log(`HTTP ${r.status()} ${p}`); });
     await login(amal,'amal',passwords[0],true);
     await visible(heading(amal,'Mes comptes'));
     await visible(amal.locator('.account').first());
@@ -158,6 +159,29 @@ async function run() {
     await decide(advisor,second,'Refuser','Durée non adaptée au dossier pédagogique.');
     await safeScreenshot(advisor,'angular-12-decisions');
     check('Indicateurs, filtre de date, motifs obligatoires, acceptation et refus en lecture seule');
+    // Additional infrastructure views when running the controlled native lab.
+    if (process.env.EBANK_QA_INFRA === 'true') {
+      const infra = await browser.newPage({viewport:{width:1440,height:1000}});
+      await infra.goto('http://localhost:8761/',{waitUntil:'domcontentloaded'});
+      await visible(infra.getByText('CREDIT-SERVICE',{exact:true}).first());
+      await safeScreenshot(infra,'infra-01-eureka');
+      await infra.goto('http://localhost:8058/swagger-ui/index.html',{waitUntil:'domcontentloaded'});
+      await visible(infra.getByText('/api/credits',{exact:true}).first());
+      await safeScreenshot(infra,'infra-02-swagger');
+      check('Eureka et documentation Swagger affichés dans le navigateur');
+      if (process.env.KC_BOOTSTRAP_ADMIN_USERNAME && process.env.KC_BOOTSTRAP_ADMIN_PASSWORD) {
+        await infra.goto('http://localhost:18089/admin/ebank-realm/console/',{waitUntil:'domcontentloaded'});
+        await infra.locator('#username').fill(process.env.KC_BOOTSTRAP_ADMIN_USERNAME);
+        await infra.locator('#password').fill(process.env.KC_BOOTSTRAP_ADMIN_PASSWORD);
+        await infra.locator('#kc-login').click();
+        await visible(infra.getByRole('link',{name:'Realm settings'}).first());
+        await infra.getByRole('link',{name:'Realm roles'}).first().click();
+        await visible(infra.getByText('CONSEILLER',{exact:true}).first());
+        await safeScreenshot(infra,'infra-03-keycloak-roles');
+        check('Realm et rôles de démonstration visibles dans la console Keycloak');
+      }
+
+    }
   } finally { await browser.close(); }
 }
 run().catch(e => { console.error(e.message); process.exitCode=1; });

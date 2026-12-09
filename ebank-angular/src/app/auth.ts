@@ -48,7 +48,7 @@ export class Auth {
   }
 
   async logout(): Promise<void> {
-    try { await this.client.logout({redirectUri: new URL('/connexion',window.location.origin).href}); }
+    try { await this.client.logout({redirectUri: new URL('/',window.location.origin).href}); }
     catch { this.error.set('Déconnexion impossible. Fermez les onglets puis réessayez.'); }
   }
 
