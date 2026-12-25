@@ -1,0 +1,43 @@
+# This file is included in nginx's http context.
+limit_req_zone $binary_remote_addr zone=ebank_api:10m rate=20r/s;
+# Avoid query strings (including OIDC codes) and banking path identifiers.
+log_format ebank_summary '$request_method $status $body_bytes_sent $request_time';
+
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  server_tokens off;
+  access_log /var/log/nginx/access.log ebank_summary;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy same-origin always;
+  add_header X-Frame-Options SAMEORIGIN always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+  # Keycloak's silent-check-sso callback uses a same-origin iframe.
+  # A full script/style CSP needs browser validation against Angular's build and OIDC.
+  add_header Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" always;
+  # Do not cache banking responses, HTML or deployment-time configuration.
+  add_header Cache-Control "no-store" always;
+
+  location /api/ {
+    client_max_body_size 64k;
+    limit_req zone=ebank_api burst=40 nodelay;
+    limit_req_status 429;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Authorization $http_authorization;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+    proxy_pass ${EBANK_GATEWAY_URL};
+  }
+
+  location = /runtime.config.js {
+    try_files $uri =404;
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}

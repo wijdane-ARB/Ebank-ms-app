@@ -1,0 +1,140 @@
+{
+  "realm": "ebank-realm",
+  "displayName": "E-Bank | Démonstration locale",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 14400,
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT"
+      },
+      {
+        "name": "CONSEILLER"
+      },
+      {
+        "name": "ADMIN"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "ebank-angular",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${EBANK_FRONTEND_ORIGIN}/",
+        "${EBANK_FRONTEND_ORIGIN}/silent-check-sso.html"
+      ],
+      "webOrigins": [
+        "${EBANK_FRONTEND_ORIGIN}"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${EBANK_FRONTEND_ORIGIN}/"
+      },
+      "protocolMappers": [
+        {
+          "name": "E-Bank audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "ebank-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "f0b00000-0000-4000-8000-000000000001",
+      "username": "amal",
+      "firstName": "Amal",
+      "lastName": "Démo",
+      "email": "amal@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${EBANK_AMAL_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "f0b00000-0000-4000-8000-000000000002",
+      "username": "samir",
+      "firstName": "Samir",
+      "lastName": "Démo",
+      "email": "samir@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CLIENT"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${EBANK_SAMIR_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "f0b00000-0000-4000-8000-000000000003",
+      "username": "conseiller",
+      "firstName": "Nour",
+      "lastName": "Démo",
+      "email": "conseiller@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "CONSEILLER"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${EBANK_CONSEILLER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "f0b00000-0000-4000-8000-000000000004",
+      "username": "gestionnaire",
+      "firstName": "Lina",
+      "lastName": "Démo",
+      "email": "gestionnaire@example.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "realmRoles": [
+        "ADMIN"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${EBANK_GESTIONNAIRE_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

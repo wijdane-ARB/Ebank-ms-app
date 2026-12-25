@@ -1,0 +1,249 @@
+'use strict';
+// Disposable fictional QA only. Never run against the original stack. Passwords supplied privately via process env.
+const assert = require('node:assert/strict');
+const {execFileSync,spawnSync} = require('node:child_process');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {randomUUID} = require('node:crypto');
+const {chromium} = require('../ebank-angular/node_modules/playwright-core');
+
+const WEB = (process.env.EBANK_QA_BASE||'http://localhost:14300/').replace(/\/$/,'');
+const KC = (process.env.EBANK_QA_KEYCLOAK||'http://localhost:28090').replace(/\/$/,'');
+const ISSUER = KC + '/realms/ebank-realm';
+const PROJECT = process.env.EBANK_QA_PROJECT;
+const CHECKOUT = path.resolve(__dirname,'..');
+const HEAD = process.env.EBANK_QA_HEAD;
+const CAPTURE = path.resolve(process.env.EBANK_SCREENSHOTS||path.join(__dirname,'..','ebank-angular','.qa-screenshots','kafka-recovery'));
+const command = process.argv[2] || '--kafka';
+const passwords = {
+  amal:process.env.EBANK_AMAL_PASSWORD,
+  samir:process.env.EBANK_SAMIR_PASSWORD,
+  conseiller:process.env.EBANK_CONSEILLER_PASSWORD,
+};
+let stage = 'startup';
+function ok(condition, message) { assert.ok(condition,message); }
+function report(message) { console.log('PASS '+message); }
+function run(exe,args) {return execFileSync(exe,args,{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();}
+function exactProjectPort(service,containerPort,hostPort) {
+  const ids = run('docker',['ps','--filter','label=com.docker.compose.project='+PROJECT,
+    '--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}']).split(/\s+/).filter(Boolean);
+  ok(ids.length===1,'Expected one isolated '+service+' container');
+  const actualProject = run('docker',['inspect','--format','{{index .Config.Labels "com.docker.compose.project"}}',ids[0]]);
+  ok(actualProject===PROJECT,'Incorrect container project');
+  const ports = JSON.parse(run('docker',['inspect','--format','{{json .NetworkSettings.Ports}}',ids[0]]));
+  const bindings = ports[containerPort+'/tcp'];
+  ok(Array.isArray(bindings) && bindings.length===1 && bindings[0].HostIp==='127.0.0.1' &&
+    bindings[0].HostPort===String(hostPort),'Wrong loopback binding for '+service);
+}
+async function preflight() {
+  ok(process.env.EBANK_QA_DEMO==='true','Enable only explicit fictional QA');
+  ok(/^ebank-academic(?:-[a-z0-9]+)*$/.test(PROJECT||''),'A dedicated academic project name is required');
+  for(const url of [WEB,KC]) { const u=new URL(url);ok(u.protocol==='http:'&&u.hostname==='localhost'&&u.pathname==='/','Expected loopback origin'); }
+  ok(process.env.EBANK_QA_BASE===WEB+'/' && process.env.EBANK_QA_PROJECT===PROJECT,'Incorrect explicit QA target');
+  ok(run('git',['-C',CHECKOUT,'rev-parse','HEAD'])===HEAD,'Incorrect candidate revision');
+  ok(Object.values(passwords).every(value=>typeof value==='string' && value.length>=8),'Missing QA credentials');
+  exactProjectPort('angular',80,Number(new URL(WEB).port)); exactProjectPort('keycloak',8080,Number(new URL(KC).port));
+  const config = await fetch(WEB+'/runtime.config.js',{redirect:'error'});
+  ok(config.ok && (await config.text()).includes('keycloakUrl: "'+KC+'"'),'Web config does not target QA Keycloak');
+  const discovery = await fetch(ISSUER+'/.well-known/openid-configuration',{redirect:'error'});
+  ok(discovery.ok && (await discovery.json()).issuer===ISSUER,'Wrong QA issuer');
+  await fs.mkdir(CAPTURE,{recursive:true});
+  for(const svc of ['postgres','notification-postgres','kafka']) {
+    const id=run('docker',['ps','--filter','label=com.docker.compose.project='+PROJECT,'--filter','label=com.docker.compose.service='+svc,'--format','{{.ID}}']);
+    ok(id && !id.includes('\n'),'Expected one dedicated service '+svc);
+    const mounts=JSON.parse(run('docker',['inspect','--format','{{json .Mounts}}',id]));
+    const owned=mounts.filter(m=>m.Type==='volume'&&m.Name.startsWith(PROJECT+'_'));
+    ok(owned.length===1,'Missing scoped durable volume for '+svc);
+    if(svc!=='kafka') ok(mounts.length===1,'Unexpected database mount');
+    else {
+      ok(owned[0].Destination==='/var/lib/kafka/data'&&owned[0].Name===PROJECT+'_kafka-data','Wrong Kafka durable volume');
+      const vendor=mounts.filter(m=>!m.Name.startsWith(PROJECT+'_'));
+      ok(vendor.length===2&&vendor.every(m=>m.Type==='volume'&&/^[0-9a-f]{64}$/.test(m.Name)&&['/etc/kafka/secrets','/mnt/shared/config'].includes(m.Destination)),'Unexpected Kafka image mounts');
+      const allIds=run('docker',['ps','-aq']).split(/\s+/).filter(Boolean);
+      const all=run('docker',['inspect','--format','{{json .Mounts}}',...allIds]).split(/\r?\n/).map(line=>({Mounts:JSON.parse(line)}));
+      for(const m of vendor)ok(all.filter(c=>c.Mounts?.some(v=>v.Name===m.Name)).length===1,'Kafka anonymous volume shared with another container');
+    }
+  }
+  report('exact candidate, isolated Compose project, loopback ports and QA issuer verified');
+}
+const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
+const button=(page,name)=>page.getByRole('button',{name,exact:true});
+const link=(page,name)=>page.getByRole('link',{name,exact:true});
+const show=locator=>locator.waitFor({state:'visible',timeout:25000});
+const screenshot=(page,name)=>page.screenshot({path:path.join(CAPTURE,name+'.png'),animations:'disabled',fullPage:true});
+const urlPath=url=>new URL(url).pathname;
+async function login(browser,user) {
+  const context=await browser.newContext({viewport:{width:1460,height:980}});
+  // Only the dedicated local origins are allowed. Do not follow Telegram links here.
+  await context.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if (url.origin===WEB || url.origin===KC || ['about:','data:','blob:'].includes(url.protocol))
+      return route.continue();
+    return route.abort('blockedbyclient');
+  });
+  const page=await context.newPage();
+  await page.goto(WEB+'/',{waitUntil:'domcontentloaded'});
+  await show(button(page,'Se connecter à E-Bank'));
+  const authRequest=page.waitForRequest(r=>r.url().startsWith(ISSUER+'/protocol/openid-connect/auth?'));
+  await button(page,'Se connecter à E-Bank').click();
+  const auth=new URL((await authRequest).url());
+  ok(auth.origin===KC && auth.searchParams.get('response_type')==='code' &&
+    auth.searchParams.get('code_challenge_method')==='S256','PKCE request not verified');
+  await show(page.locator('#username'));
+  await page.locator('#username').fill(user);
+  await page.locator('#password').fill(passwords[user]);
+  const tokenResponse=page.waitForResponse(r=>r.url()===ISSUER+'/protocol/openid-connect/token' &&
+    r.request().method()==='POST' && new URLSearchParams(r.request().postData()||'').get('grant_type')==='authorization_code');
+  await page.locator('#kc-login').click();
+  const response=await tokenResponse;
+  ok(response.status()===200,'QA token exchange failed');
+  const {access_token:token}=await response.json();
+  ok(typeof token==='string' && token.split('.').length===3,'QA access token absent');
+  const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
+  const role=user==='conseiller'?'CONSEILLER':'CLIENT';
+  ok(claims.iss===ISSUER && claims.preferred_username===user && claims.realm_access?.roles?.includes(role),
+    'Only the expected QA demo identity is allowed');
+  await show(heading(page,user==='conseiller'?'Pilotage des demandes':'Mes comptes'));
+  return {context,page,token};
+}
+async function api(session,method,endpoint,data,key) {
+  ok(endpoint.startsWith('/api/') && new URL(endpoint,WEB).origin===WEB,'Unsafe request endpoint');
+  const headers=session?{Authorization:'Bearer '+session.token}:{};
+  if(key) headers['Idempotency-Key']=key;
+  if(data) headers['Content-Type']='application/json';
+  const res=await fetch(WEB+endpoint,{method,headers,body:data?JSON.stringify(data):undefined,redirect:'error'});
+  let payload=null;
+  try {payload=await res.json();} catch {}
+  return {status:res.status,payload};
+}
+function status(response,expected,message){ok(response.status===expected,message+' (HTTP '+response.status+')');}
+async function review(page,amount,months) {
+  await page.getByLabel('Montant du crédit en MAD').fill(amount);
+  await page.getByLabel('Durée en mois').fill(String(months));
+  await button(page,'Afficher le récapitulatif').click();
+  await show(heading(page,'Récapitulatif'));
+}
+async function finishDecision(advisor,reference,action,reason) {
+  const row=advisor.page.getByRole('row').filter({hasText:reference});
+  await show(row);
+  await row.getByRole('button',{name:action,exact:true}).click();
+  await show(advisor.page.getByLabel('Motif de la décision (obligatoire)'));
+  ok(await button(advisor.page,'Confirmer la décision').isDisabled(),'Empty decision reason should be blocked');
+  await advisor.page.getByLabel('Motif de la décision (obligatoire)').fill(reason);
+  const response=advisor.page.waitForResponse(r=>r.request().method()==='POST' &&
+    /\/api\/advisor\/credits\/[^/]+\/decision$/.test(urlPath(r.url())));
+  await button(advisor.page,'Confirmer la décision').click();
+  ok((await response).status()===200,'Advisor decision failed');
+  await show(row.getByText(reason,{exact:false}));
+  ok(await row.getByRole('button').count()===0,'Decided row must not retain decision controls');
+}
+const topic='ebank.credit.events.v1';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function dock(args,input){return execFileSync('docker',args,{input,encoding:'utf8',windowsHide:true,stdio:['pipe','pipe','pipe'],timeout:120000}).trim();}
+function scoped(svc){
+ const c=PROJECT+'-'+svc+'-1';
+ ok(dock(['inspect','--format','{{index .Config.Labels "com.docker.compose.project"}}',c])===PROJECT,'wrong Compose scope');
+ return c;
+}
+async function until(fn,n,ms=120000){const end=Date.now()+ms;while(Date.now()<end){try{const r=await fn();if(r)return r;}catch{}await sleep(1500);}throw new assert.AssertionError({message:'Timeout: '+n});}
+function events(){
+ const r=spawnSync('docker',['exec','-e','KAFKA_HEAP_OPTS=-Xms32m -Xmx128m',scoped('kafka'),'/opt/kafka/bin/kafka-console-consumer.sh','--bootstrap-server','localhost:9092','--topic',topic,'--from-beginning','--timeout-ms','3500','--property','print.key=true','--property','key.separator=|'],{encoding:'utf8',windowsHide:true,timeout:30000});
+ return (r.stdout||'').split(/\r?\n/).flatMap(l=>{const i=l.indexOf('|');if(i<0)return [];try{return [{key:l.slice(0,i),raw:l.slice(i+1),value:JSON.parse(l.slice(i+1))}];}catch{return [];}});
+}
+function inspectEvent(e,ref,type,status,channel){
+ ok(e.key===ref&&e.value.reference===ref&&e.value.eventType===type&&e.value.status===status&&e.value.channel===channel,'Incorrect event contract');
+ ok(/^[0-9a-f-]{36}$/.test(e.value.eventId)&&/^[a-f0-9]{64}$/.test(e.value.ownerKey)&&Number.isFinite(Date.parse(e.value.occurredAt)),'Invalid identity/time');
+ ok(Object.keys(e.value).sort().join(',')==='channel,eventId,eventType,occurredAt,ownerKey,reference,status','Unexpected event field');
+}
+function sql(svc,db,query){return dock(['exec',scoped(svc),'psql','-U',db,'-d',db,'-At','-c',query]);}
+function count(ref){ok(/^CR-[0-9A-F-]{36}$/.test(ref),'Bad demo ref');return Number(sql('notification-postgres','ebank_notification',"SELECT count(*) FROM credit_notifications WHERE reference='"+ref+"'"));}
+async function notices(s){const r=await api(s,'GET','/api/notifications?limit=100');status(r,200,'Notification API');ok(Array.isArray(r.payload),'Not a list');return r.payload;}
+async function showNotice(s,ref,name){
+ await s.page.getByRole('button',{name:'Actualiser les notifications',exact:true}).click();
+ const row=s.page.locator('.notification-row').filter({hasText:ref});await show(row);ok(await row.count()===1,'Duplicate row');await screenshot(s.page,name);
+}
+async function kafkaRecovery(browser){
+ stage='notification role isolation';
+ const amal=await login(browser,'amal'),samir=await login(browser,'samir'),advisor=await login(browser,'conseiller');
+ status(await api(null,'GET','/api/notifications'),401,'Anonymous notifications forbidden');
+ status(await api(advisor,'GET','/api/notifications'),403,'Advisor notifications forbidden');
+ await notices(amal);await notices(samir);
+ const consumer=scoped('notification-service'),broker=scoped('kafka');
+ stage='broker outage outbox durability';dock(['stop','--timeout','20',broker]);let record;
+ try{
+  const r=await api(amal,'POST','/api/credits',{amount:'6543.21',durationMonths:18},randomUUID());status(r,201,'Create during broker outage');record=r.payload;
+  status(await api(amal,'GET','/api/credits/'+record.reference),200,'Committed credit');
+  ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"' AND published_at IS NULL")==='1','Pending outbox missing');
+  report('Broker stopped: credit committed and outbox event pending');
+ }finally{dock(['start',broker]);}
+ stage='outbox recovery';
+ await until(()=>dock(['inspect','--format','{{.State.Health.Status}}',broker])==='healthy','broker healthy',150000);
+ const created=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_CREATED'),'creation published',180000);
+ inspectEvent(created,record.reference,'CREDIT_CREATED','PENDING','ANGULAR');
+ report('Broker recovery: creation published with reference key');
+ ok(count(record.reference)===0,'Creation generated notification');
+ stage='stop consumer before decision';dock(['stop','--timeout','20',consumer]);let decision;
+ try{
+  await advisor.page.reload({waitUntil:'domcontentloaded'});
+  await finishDecision(advisor,record.reference,'Accepter','Dossier fictif de récupération Kafka.');
+  await screenshot(advisor.page,'final-01-decision-consumer-stopped');
+  decision=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_DECIDED'),'decision durable',120000);
+  inspectEvent(decision,record.reference,'CREDIT_DECIDED','ACCEPTED','ANGULAR');
+  ok(created.value.eventId!==decision.value.eventId&&count(record.reference)===0,'Event identity or premature notification');
+  report('Consumer stopped: decision persisted and Kafka event durable, zero notifications');
+ }finally{dock(['start',consumer]);}
+ stage='consumer recovery';
+ await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference&&n.status==='ACCEPTED'),'notification recovered',120000);
+ ok(count(record.reference)===1,'Wrong notification count');
+ await showNotice(amal,record.reference,'final-02-notification-recovered');
+ ok((await notices(samir)).every(n=>n.reference!==record.reference),'Cross-owner leak');
+ await samir.page.getByRole('button',{name:'Actualiser les notifications',exact:true}).click();
+ await until(async()=>!(await samir.page.getByText('Chargement des notifications.',{exact:true}).count()),'second client refreshed');
+ ok(await samir.page.locator('.notification-row').filter({hasText:record.reference}).count()===0,'Cross-owner UI leak');
+ await screenshot(samir.page,'final-03-other-customer-no-notification');
+ report('Owner notification recovered; other customer cannot read it');
+ stage='identical Kafka replay';
+ const before=events().filter(e=>e.value.eventId===decision.value.eventId).length;
+ dock(['exec','-i','-e','KAFKA_HEAP_OPTS=-Xms32m -Xmx128m',broker,'/opt/kafka/bin/kafka-console-producer.sh','--bootstrap-server','localhost:9092','--topic',topic,'--property','parse.key=true','--property','key.separator=|','--producer-property','acks=all'],decision.key+'|'+decision.raw+'\n');
+ await until(()=>events().filter(e=>e.value.eventId===decision.value.eventId).length===before+1,'replay broker record',90000);
+ await until(()=>{const rows=dock(['exec','-e','KAFKA_HEAP_OPTS=-Xms32m -Xmx128m',broker,'/opt/kafka/bin/kafka-consumer-groups.sh','--bootstrap-server','localhost:9092','--describe','--group','ebank-notification-v1']).split(/\r?\n/).filter(l=>l.includes(topic));return rows.length>0&&rows.every(l=>l.trim().split(/\s+/)[5]==='0');},'consumer lag zero',90000);
+ ok(count(record.reference)===1&&(await notices(amal)).filter(n=>n.reference===record.reference).length===1,'Duplicate notification');
+ await showNotice(amal,record.reference,'final-04-identical-replay-no-duplicate');
+ report('Exact replay on broker, group lag zero, one notification in DB/API/UI');
+ stage='notification DB/service persistence';
+ const fingerprint="SELECT md5(coalesce(string_agg(row_to_json(r)::text,'|' ORDER BY row_to_json(r)::text),'')) FROM credit_notifications r";
+ const hash=sql('notification-postgres','ebank_notification',fingerprint);
+ dock(['restart',scoped('notification-postgres'),consumer]);
+ await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference),'notification after restart');
+ ok(sql('notification-postgres','ebank_notification',fingerprint)===hash,'Notification fingerprint changed');
+ await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference})); await screenshot(amal.page,'final-06-notification-persisted'); report('Notification DB and service restarted, fingerprint unchanged');
+}
+async function telegramEvents(browser){
+ stage='real Telegram event and notification';
+ const amal=await login(browser,'amal'),samir=await login(browser,'samir');
+ const r=await api(amal,'GET','/api/credits/page?page=0&size=100');status(r,200,'Owner history');
+ const found=r.payload.items.filter(x=>x.channel==='TELEGRAM'&&x.status==='REJECTED'&&Number(x.amount)===5432&&x.durationMonths===10);
+ ok(found.length===1,'Expected single real Telegram request');
+ const ref=found[0].reference;
+ const rows=await until(()=>{const a=events().filter(e=>e.value.reference===ref);return a.some(e=>e.value.eventType==='CREDIT_CREATED')&&a.some(e=>e.value.eventType==='CREDIT_DECIDED')&&a;},'Telegram events',90000);
+ const c=rows.find(e=>e.value.eventType==='CREDIT_CREATED'),d=rows.find(e=>e.value.eventType==='CREDIT_DECIDED');
+ inspectEvent(c,ref,'CREDIT_CREATED','PENDING','TELEGRAM');inspectEvent(d,ref,'CREDIT_DECIDED','REJECTED','TELEGRAM');
+ ok(c.value.eventId!==d.value.eventId&&c.value.ownerKey===d.value.ownerKey,'Telegram event identity');
+ await until(async()=>(await notices(amal)).some(n=>n.reference===ref&&n.status==='REJECTED'&&n.channel==='TELEGRAM'),'Telegram notification');
+ ok(count(ref)===1&&(await notices(samir)).every(n=>n.reference!==ref),'Telegram notification count/isolation');
+ await showNotice(amal,ref,'final-05-telegram-notification');
+ report('Real Telegram creation + decision events, owner-only refusal notification');
+}
+
+
+
+async function main(){
+ await preflight();
+ ok(['--kafka','--telegram-events'].includes(command),'Unsupported QA mode');
+ const browser=await chromium.launch({executablePath:process.env.EBANK_CHROMIUM||undefined,headless:true,chromiumSandbox:false});
+ try{
+   if(command==='--kafka')await kafkaRecovery(browser);
+   else await telegramEvents(browser);
+ }finally{await browser.close();}
+}
+main().catch(e=>{console.error('FAIL QA stage: '+stage+' ('+(e?.name||'Error')+')'+(e instanceof assert.AssertionError?': '+e.message:''));process.exitCode=1;});

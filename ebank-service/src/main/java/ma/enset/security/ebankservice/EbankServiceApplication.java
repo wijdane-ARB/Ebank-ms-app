@@ -1,7 +1,11 @@
 package ma.enset.security.ebankservice;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Date;
 import ma.enset.security.ebankservice.entities.BankAccount;
 import ma.enset.security.ebankservice.services.EbankService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -9,26 +13,16 @@ import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
 public class EbankServiceApplication {
-
-    public static void main(String[] args) {
-        SpringApplication.run(EbankServiceApplication.class, args);
-
-    }
-    @Bean
-    CommandLineRunner commandLineRunner(EbankService ebankService){
+    public static void main(String[] args) { SpringApplication.run(EbankServiceApplication.class,args); }
+    @Bean CommandLineRunner demo(EbankService accounts, @Value("${ebank.demo-data:true}") boolean seed) {
         return args -> {
-            for (int i = 0 ; i <= 3; i++) {
-                for (int j = 0; j < 5; j++) {
-                    ebankService.save(BankAccount.builder()
-                                    .type(Math.random() > 0.5 ? "CURRENT" : "SAVINGS")
-                                    .balance(1000 + Math.random() * 60000)
-                                    .customerId(i)
-                            .build());
-
-                }
+            if (!seed) return;
+            for (long id = 1; id <= 2; id++) {
+                accounts.seed(BankAccount.builder().id("DEMO-COURANT-" + id).customerId(id).type("CURRENT")
+                    .balance(BigDecimal.valueOf(8750L * id)).createdAt(Date.from(Instant.parse("2026-11-01T00:00:00Z"))).build());
+                accounts.seed(BankAccount.builder().id("DEMO-EPARGNE-" + id).customerId(id).type("SAVINGS")
+                    .balance(BigDecimal.valueOf(14200L * id)).createdAt(Date.from(Instant.parse("2026-11-01T00:00:00Z"))).build());
             }
         };
     }
-
 }
-

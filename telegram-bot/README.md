@@ -1,0 +1,47 @@
+# Bot Telegram E-Bank
+
+Le bot utilise l’[API officielle Telegram](https://core.telegram.org/bots/api)
+en lecture longue `getUpdates` sur HTTPS. Pas de webhook ni de port public.
+Créez un bot de démonstration avec [@BotFather](https://t.me/BotFather) et
+renseignez son jeton seulement dans le fichier `.env` local. Configurez aussi
+le nom public du bot utilisé dans les liens du service Crédit. N’utilisez pas
+un bot dont un autre processus traite déjà le même jeton ; arrêtez les autres
+lecteurs ou retirez au préalable un webhook existant pour ce bot de démo.
+Ne collez le jeton ni dans les commandes enregistrées par le terminal, ni
+dans une capture ou dans Git. Un jeton vide laisse le service inactif.
+
+1. Connectez-vous comme client à Angular et ouvrez la rubrique **Telegram**.
+2. Générez le lien privé de courte durée, puis ouvrez-le dans Telegram. Le
+   bot envoie un code à saisir dans la session Angular d’origine ; le lien
+   seul ne valide pas l’association. Testez la révocation dans Angular.
+3. En discussion privée, lancez `/credit`, renseignez montant et durée ;
+   vérifiez que la demande est absente de l’historique tant que le bouton
+   **Confirmer** n’a pas été utilisé.
+4. Confirmez, notez la référence, puis consultez `/status` ou
+   `/status RÉFÉRENCE`. Le canal apparaît comme **Telegram** dans Angular.
+5. Rejouez avec **Annuler**, `/cancel`, ou laissez la conversation expirer :
+   aucune demande ne doit être créée. `/help` affiche les commandes.
+
+Une conversation non confirmée est conservée en mémoire cinq minutes au plus ;
+le redémarrage l’efface. Le client et son association active sont revérifiés
+par le service Crédit. Une réponse réseau perdue après confirmation peut
+correspondre à une demande déjà enregistrée : consultez d’abord `/status`.
+La même confirmation transporte la même clé d’idempotence, et Credit Service
+consomme le grant ou retourne la demande déjà créée au lieu de la dupliquer.
+Le bot journalise les erreurs sans URL Telegram ni jeton.
+
+### Vérification sans jeton
+
+```sh
+python -m pip install -c mcp-server/constraints-linux-py312.txt -r mcp-server/requirements.txt
+python -m pip install -c telegram-bot/constraints-linux-py312.txt -r telegram-bot/requirements.txt
+python -m unittest discover -s telegram-bot -v
+```
+
+La suite exécute le serveur, le SDK MCP client et Streamable HTTP réels ; elle
+simule les réponses de Telegram et du service Crédit. Elle contrôle
+le refus anonyme, la découverte de trois outils, les demandes avec
+confirmation explicite, les répétitions, l’annulation, l’expiration, le
+redémarrage, l’utilisation de l’identité Telegram numérique en discussion
+privée et le refus d’une référence qui appartient à un autre client. Ce
+n’est pas une preuve de livraison par Telegram ni de persistance PostgreSQL.

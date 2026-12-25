@@ -3,12 +3,28 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 10s
           routes:
-            - id : r1
-              uri : http://localhost:8056
+            - id: customers
+              uri: ${EBANK_CUSTOMER_ROUTE:lb://CUSTOMER-SERVICE}
               predicates:
-                - Path=/customers/**
-            - id : r2
-              uri : http://localhost:8057
+                - Path=/customers,/customers/**,/api/customers,/api/customers/**
+            - id: accounts
+              uri: ${EBANK_ACCOUNT_ROUTE:lb://EBANK-SERVICE}
               predicates:
-                - Path=/accounts/**
+                - Path=/accounts,/accounts/**,/api/accounts,/api/accounts/**
+            - id: notifications
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/api/notifications
+                - Method=GET
+              filters:
+                - RemoveRequestHeader=X-Ebank-Service-Key
+            - id: credit
+              uri: ${EBANK_CREDIT_ROUTE:lb://CREDIT-SERVICE}
+              predicates:
+                - Path=/api/credits,/api/credits/**,/api/advisor/**,/api/telegram/**
+              filters:
+                - RemoveRequestHeader=X-Ebank-Service-Key
