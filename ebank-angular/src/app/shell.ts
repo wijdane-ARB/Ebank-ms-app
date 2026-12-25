@@ -1,8 +1,9 @@
-import {Component, inject, signal} from '@angular/core';
+import {Component, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {Auth} from './auth';
 
-@Component({selector:'eb-root', imports:[RouterLink,RouterLinkActive,RouterOutlet], template:`
+@Component({selector:'eb-root', imports:[RouterLink,RouterLinkActive,RouterOutlet], changeDetection: ChangeDetectionStrategy.Eager,
+ template:`
   <a class="skip" href="#contenu">Aller au contenu</a>
   <div class="bank-shell" [class.signed-in]="auth.authenticated()">
     <aside class="sidebar">
@@ -74,7 +75,8 @@ export class App {
   protected logout() { void this.auth.logout(); }
 }
 
-@Component({template:`
+@Component({changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <section class="landing">
   <div class="landing-copy">
     <p class="eyebrow"><span class="status-dot"></span> E-Bank · Espace sécurisé</p>
@@ -105,7 +107,8 @@ export class SignIn {
   }
 }
 
-@Component({imports:[RouterLink],template:`
+@Component({imports:[RouterLink],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <section class="panel denied">
   <p class="eyebrow">Autorisation requise</p>
   <h1>Accès refusé</h1>

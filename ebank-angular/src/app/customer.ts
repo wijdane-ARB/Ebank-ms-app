@@ -1,9 +1,10 @@
-import {Component, OnInit, inject, signal} from '@angular/core';
+import {Component, OnInit, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {Account, BankApi, Customer, Credit, LinkInfo, StatusCounts, apiError, dateTime, money, stateText} from './api';
 import {Auth} from './auth';
 
-@Component({imports:[RouterLink],template:`
+@Component({imports:[RouterLink],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <header class="page-heading">
   <div>
     <p class="eyebrow">Vue d'ensemble</p>

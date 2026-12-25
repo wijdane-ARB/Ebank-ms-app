@@ -1,10 +1,11 @@
-import {Component, OnDestroy, OnInit, inject, signal} from '@angular/core';
+import {Component, OnDestroy, OnInit, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Auth} from './auth';
 import {PendingCreditIntent, draftFingerprint} from './pending-intent';
 import {BankApi, Credit, CreditDraft, apiError, dateTime, money, stateText} from './api';
 
-@Component({imports:[FormsModule],template:`
+@Component({imports:[FormsModule],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <header class="page-heading"><div><p class="eyebrow">Financement</p><h1>Mes demandes de crédit</h1>
 <p>Déposez une demande et suivez tous vos dossiers, quel que soit le canal utilisé.</p></div></header>
 <div class="compose-layout"><section class="panel credit-compose" aria-labelledby="nouveau">

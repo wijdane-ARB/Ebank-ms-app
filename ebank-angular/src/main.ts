@@ -1,6 +1,6 @@
 import {bootstrapApplication} from '@angular/platform-browser';
-import {provideAppInitializer,inject} from '@angular/core';
-import {provideHttpClient, withInterceptors} from '@angular/common/http';
+import {provideAppInitializer, inject, provideZoneChangeDetection} from '@angular/core';
+import {provideHttpClient, withInterceptors, withXhr} from '@angular/common/http';
 import {provideRouter,withInMemoryScrolling, Routes} from '@angular/router';
 import {App,Denied,SignIn} from './app/shell';
 import {Auth,accueil,guard} from './app/auth';
@@ -17,7 +17,7 @@ const routes: Routes = [
   {path:'**',redirectTo:'/'}
 ];
 bootstrapApplication(App,{providers:[
-  provideAppInitializer(() => inject(Auth).init()),
-  provideHttpClient(withInterceptors([bankAuth])),
+  provideZoneChangeDetection(),provideAppInitializer(() => inject(Auth).init()),
+  provideHttpClient(withXhr(), withInterceptors([bankAuth])),
   provideRouter(routes,withInMemoryScrolling({scrollPositionRestoration:'top'}))
 ]}).catch(() => { document.body.textContent = 'Impossible de démarrer le portail E-Bank.'; });

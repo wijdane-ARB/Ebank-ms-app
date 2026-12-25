@@ -1,8 +1,9 @@
-import {Component, OnInit, inject, signal} from '@angular/core';
+import {Component, OnInit, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {BankApi,LinkChallenge,LinkInfo,apiError,dateTime} from './api';
 
-@Component({imports:[FormsModule],template:`
+@Component({imports:[FormsModule],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <header class="page-heading"><div><p class="eyebrow">Canal de demande</p><h1>Association Telegram</h1>
 <p>Associez votre compte pour déposer ou suivre vos demandes depuis le chatbot E-Bank.</p></div></header>
 <div class="compose-layout"><section class="panel telegram-main" aria-labelledby="association">

@@ -1,8 +1,9 @@
-import {Component, OnInit, inject, signal} from '@angular/core';
+import {Component, OnInit, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {BankApi,ChannelCounts,Credit,FinalStatus,Stats,apiError,dateTime,money,stateText} from './api';
 
-@Component({imports:[FormsModule],template:`
+@Component({imports:[FormsModule],changeDetection: ChangeDetectionStrategy.Eager,
+template:`
 <header class="page-heading"><div><p class="eyebrow">Espace conseiller</p><h1>Pilotage des demandes</h1>
 <p>Consultez et traitez les demandes reçues depuis Angular et Telegram.</p></div></header>
 <section class="panel period-filter" aria-labelledby="filtres">
