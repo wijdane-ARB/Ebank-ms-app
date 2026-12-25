@@ -4,3 +4,10 @@ dist
 out-tsc
 .env*
 npm-debug.log*
+.qa-screenshots
+**/.qa-screenshots
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+**/*.tsbuildinfo

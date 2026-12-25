@@ -49,6 +49,7 @@ export class BankApi {
     return firstValueFrom(this.http.get<CreditPage>('/api/credits/page',{params:{page,size}}));
   }
   creditOverview() { return firstValueFrom(this.http.get<CustomerOverview>('/api/credits/overview')); }
+  notifications() { return firstValueFrom(this.http.get<unknown>('/api/notifications')); }
   advisorDashboard(startDate:string,endDate:string,page=0,size=20) {
     return firstValueFrom(this.http.get<AdvisorDashboard>('/api/advisor/dashboard',{params:{...filters(startDate,endDate),page,size}}));
   }

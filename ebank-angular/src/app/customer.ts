@@ -1,7 +1,8 @@
-import {Component, OnInit, inject, signal, ChangeDetectionStrategy} from '@angular/core';
+import {Component, DestroyRef, OnInit, computed, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {Account, BankApi, Customer, Credit, LinkInfo, StatusCounts, apiError, dateTime, money, stateText} from './api';
 import {Auth} from './auth';
+import {NotificationFeed, emptyNotificationState, visibleNotifications} from './notification-feed';
 
 @Component({imports:[RouterLink],changeDetection: ChangeDetectionStrategy.Eager,
 template:`
@@ -60,6 +61,26 @@ template:`
         </div>
       }
     </section>
+    <section class="panel activity-panel" aria-labelledby="credit-notifications">
+      <div class="section-title">
+        <div><h2 id="credit-notifications">Notifications</h2><p class="muted">Les changements de statut de vos demandes de crédit.</p></div>
+        <button type="button" class="button secondary" [disabled]="notifications().loading" (click)="refreshNotifications()">Actualiser les notifications</button>
+      </div>
+      @if (notifications().loading) { <p class="muted" role="status">Chargement des notifications.</p> }
+      @else if (notifications().error) { <p class="message error" role="alert">{{notifications().error}}</p> }
+      @else if (notifications().rows.length === 0) { <p class="muted" role="status">Aucune notification de crédit.</p> }
+      @else {
+        <div class="activity-list" aria-label="Historique des notifications">
+          @for (notice of notifications().rows; track $index) {
+            <div class="activity-row notification-row">
+              <span class="activity-icon" aria-hidden="true"><i class="nav-icon icon-file"></i></span>
+              <span class="activity-title"><strong>{{notice.reference}}</strong><small>{{notice.channel === 'TELEGRAM' ? 'Telegram' : 'Portail web'}} · {{dateTime(notice.occurredAt)}}</small></span>
+              <span [class]="'status ' + notice.status.toLowerCase()">{{stateText[notice.status]}}</span>
+            </div>
+          }
+        </div>
+      }
+    </section>
   </section>
   <aside class="side-column" aria-label="Suivi crédit et Telegram">
     <section class="panel credit-overview">
@@ -93,7 +114,7 @@ template:`
     <p class="privacy-note"><i class="status-dot"></i> Vos données sont accessibles uniquement dans votre espace authentifié.</p>
   </aside>
 </div>
-`})
+`,styles:[`.notification-row{grid-template-columns:42px minmax(0,1fr) auto}.notification-row .activity-title{overflow-wrap:anywhere}@media(max-width:640px){.notification-row{grid-template-columns:31px minmax(0,1fr) auto}}`]})
 export class CustomerPage implements OnInit {
   private readonly api = inject(BankApi);
   private readonly auth = inject(Auth);
@@ -109,6 +130,19 @@ export class CustomerPage implements OnInit {
   protected readonly money = money;
   protected readonly dateTime = dateTime;
   protected readonly stateText = stateText;
+  private readonly notificationsState = signal(emptyNotificationState);
+  private readonly scope = computed(() => {
+    const owner=this.auth.owner();
+    return owner && this.auth.authenticated() && this.auth.has('CLIENT')
+      ? JSON.stringify([owner,this.auth.generation()]) : null;
+  });
+  protected readonly notifications = computed(() => visibleNotifications(this.notificationsState(),this.scope()));
+  private readonly notificationFeed = new NotificationFeed(
+    () => this.scope(), () => this.api.notifications(),
+    state => this.notificationsState.set(state),
+    error => apiError(error,'Impossible de charger vos notifications.'));
+  constructor() { inject(DestroyRef).onDestroy(() => this.notificationFeed.dispose()); }
+  protected refreshNotifications() { void this.notificationFeed.refresh(); }
   protected amount(value:number|string) { return new Intl.NumberFormat('fr-MA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)); }
   protected totalBalance() { return this.accounts().reduce((sum,item) => sum + Number(item.balance), 0); }
   protected recentCredits() { return this.credits(); }
@@ -129,6 +163,7 @@ export class CustomerPage implements OnInit {
     this.error.set('');
     this.creditError.set(false);
     const extras = this.loadOverview();
+    const notifications = this.notificationFeed.refresh();
     try {
       const [customer,accounts] = await Promise.all([this.api.customer(),this.api.accounts()]);
       this.customer.set(customer);
@@ -136,7 +171,7 @@ export class CustomerPage implements OnInit {
     } catch(e) {
       this.error.set(apiError(e,'Impossible de charger vos comptes.'));
     } finally { this.loading.set(false); }
-    await extras;
+    await Promise.all([extras,notifications]);
   }
   private async loadOverview() {
     const [credits,link] = await Promise.allSettled([this.api.creditOverview(),this.api.linkInfo()]);
