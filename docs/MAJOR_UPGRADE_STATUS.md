@@ -22,3 +22,5 @@ The earlier hardened-stack real browser and PostgreSQL restart test passed; orig
 Use a new Compose project, fresh volumes, a distinct local secrets file with no real Telegram token, and build from this candidate's Dockerfiles (base + hardening + QA overlays). Review Docker resource capacity and obtain approval before any interruption of the original demo. Do not replace current images or publish anything. Production requires real TLS/identity provisioning, operational security checks and base image/JDK/package-manager scanning.
 
 For this project the recommended fallback is review/security-hardening, not an untested production migration. No GitHub push or merge.
+
+**Final integrated update (25 December 2026):** The major candidate 302340b subsequently passed the complete isolated Docker/browser/real Telegram regression. See [MAJOR_LIVE_REGRESSION.md](MAJOR_LIVE_REGRESSION.md). This supersedes the pending integrated-test limitation above. Original demo restored with unchanged exact credit rows; no release/deployment or GitHub operation. Remaining production gates still apply.

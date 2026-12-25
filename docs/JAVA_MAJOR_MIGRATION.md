@@ -103,3 +103,5 @@ After the successful tests, all five service JARs were packaged with `mvn -B -nt
 | `gateway-service/target/gateway-service-0.0.1-SNAPSHOT.jar` | 66791992 | A5B9F888815D972FFAD4BF6BEAAAC8EE53D5FC0EE84797B1BBAD7F4D79833C95 |
 
 Free space after packaging: D: 7.24 GiB, compared with 8.30 GiB before the migration work. No original artifacts or containers were removed.
+
+**Runtime verification update:** The five artifact-based Java runtime images for 302340b were built with and verified to run the pinned Temurin 21.0.13.1+2 runtime. The subsequently executed isolated major-version Docker/browser/real Telegram test passed; see [MAJOR_LIVE_REGRESSION.md](MAJOR_LIVE_REGRESSION.md). Full source multi-stage Docker build and OS/base-image audit were not repeated.
