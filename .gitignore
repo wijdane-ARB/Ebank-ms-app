@@ -42,3 +42,11 @@ node_modules/
 dist/
 .angular/
 artifacts/
+
+# Local deployment secrets and generated browser evidence
+.env.*
+!.env.example
+!.env.production.example
+.qa-screenshots/
+*.pem
+*.key

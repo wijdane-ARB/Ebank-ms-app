@@ -3,6 +3,8 @@ package ma.enset.security.credit;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import org.springframework.data.domain.Page;
 
 final class ApiData {
     private ApiData() {}
@@ -26,6 +28,16 @@ final class ApiData {
         }
     }
     record Stats(long pending,long accepted,long rejected,Double averageProcessingSeconds) {}
+    record CreditPage(List<CreditView> items,long totalElements,int page,int size,int totalPages) {
+        static CreditPage of(Page<CreditRequest> page) {
+            return new CreditPage(page.getContent().stream().map(CreditView::of).toList(),page.getTotalElements(),
+                page.getNumber(),page.getSize(),page.getTotalPages());
+        }
+    }
+    record StatusCounts(long pending,long accepted,long rejected) {}
+    record ChannelCounts(long angular,long telegram) {}
+    record CustomerOverview(StatusCounts counts,List<CreditView> recent) {}
+    record AdvisorDashboard(Stats stats,ChannelCounts channels,CreditPage records) {}
     record LinkIssued(String deepLink,Instant expiresAt) {}
     record LinkInfo(String status,Long telegramUserId,Instant expiresAt) {}
     record Redeemed(String code,Instant expiresAt) {}

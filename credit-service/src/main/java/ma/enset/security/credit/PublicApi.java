@@ -22,6 +22,13 @@ class PublicApi {
     }
     @GetMapping("/credits")
     List<CreditView> mine(@AuthenticationPrincipal Jwt jwt) { return credits.mine(identity.owner(jwt).ownerKey()); }
+    @GetMapping("/credits/page")
+    CreditPage minePage(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") int page,
+                        @RequestParam(defaultValue="20") int size) {
+        return credits.minePage(identity.owner(jwt).ownerKey(),page,size);
+    }
+    @GetMapping("/credits/overview")
+    CustomerOverview overview(@AuthenticationPrincipal Jwt jwt) { return credits.overview(identity.owner(jwt).ownerKey()); }
     @GetMapping("/credits/{reference}")
     CreditView one(@AuthenticationPrincipal Jwt jwt,@PathVariable String reference) {
         return credits.one(identity.owner(jwt).ownerKey(),reference);
@@ -33,6 +40,12 @@ class PublicApi {
     List<CreditView> advisor(@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate startDate,
                             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate endDate) {
         return credits.filtered(startDate,endDate);
+    }
+    @GetMapping("/advisor/dashboard")
+    AdvisorDashboard dashboard(@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate startDate,
+                              @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate endDate,
+                              @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size) {
+        return credits.dashboard(startDate,endDate,page,size);
     }
     @GetMapping("/advisor/stats")
     Stats stats(@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate startDate,

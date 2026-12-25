@@ -1,0 +1,26 @@
+# Optional resource ceilings for an isolated local QA project.
+# Apply after compose.hardening.yml. These limits are provisional and untested
+# under load; inspect available RAM before launching a second stack.
+services:
+  discovery:
+    mem_limit: 512m
+  keycloak:
+    mem_limit: 1024m
+  customer:
+    mem_limit: 768m
+  ebank-service:
+    mem_limit: 768m
+  postgres:
+    mem_limit: 384m
+  credit-service:
+    mem_limit: 768m
+  gateway:
+    mem_limit: 768m
+  mcp-server:
+    mem_limit: 256m
+  telegram-bot:
+    mem_limit: 256m
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+  angular:
+    mem_limit: 128m

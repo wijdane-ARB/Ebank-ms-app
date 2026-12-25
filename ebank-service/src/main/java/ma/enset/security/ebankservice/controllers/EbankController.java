@@ -54,7 +54,7 @@ public class EbankController {
         } catch (RestClientException e) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Service client indisponible"); }
     }
     private boolean privileged(Authentication a) {
-        return a.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN") || r.getAuthority().equals("ROLE_CONSEILLER"));
+        return a.getAuthorities().stream().anyMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
     }
     public record Profile(Long id) {}
     public record NewAccount(@NotNull @Positive Long customerId, @NotNull @DecimalMin("0.00") @Digits(integer=17,fraction=2) BigDecimal balance,

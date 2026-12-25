@@ -14,7 +14,7 @@ import uvicorn
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from bot import Bot, CreditMcp, PrivateCredit, TelegramApi
+from bot import Bot, CreditMcp, PrivateCredit, TelegramApi, process_updates
 
 logging.disable(logging.INFO)
 
@@ -55,6 +55,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.grants, self.requests = {}, {}
         self.shown_code = None
         self.ack_delay = 0
+        self.fail_next_send = False
         http_transport = httpx.MockTransport(self.handle_http)
         asgi = module.create_app(bot_secret=PROTOCOL_KEY, credit_key=CREDIT_MCP_KEY,
                                  credit_url=CREDIT_URL, transport=http_transport)
@@ -86,6 +87,9 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         if request.url.host == "api.telegram.org":
             body = json.loads(request.content)
             if request.url.path.endswith("/sendMessage"):
+                if self.fail_next_send:
+                    self.fail_next_send = False
+                    return httpx.Response(503)
                 self.sent.append(body)
             elif request.url.path.endswith("/getUpdates"):
                 self.assertEqual(body["allowed_updates"], ["message", "callback_query"])
@@ -223,6 +227,47 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.handle(message("/start short-lived-fixture", OTHER))
         self.assertIn("expiré", self.sent[-1]["text"])
         self.assertEqual(self.grants, {})
+
+    async def test_failed_confirmation_reply_retries_same_intent(self):
+        yes, _ = await self.get_offer()
+        self.fail_next_send = True
+        delays = []
+        async def delay(seconds):
+            delays.append(seconds)
+        offset = await process_updates(self.bot, [dict(callback(yes), update_id=7)], 7, sleep=delay)
+        self.assertEqual(offset, 8)
+        self.assertEqual(delays, [1])
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(len(self.grants), 1)
+        self.assertIn("CR-TEST-001", self.sent[-1]["text"])
+        self.assertNotIn(IDENTITY, self.bot.dialogues)
+
+    async def test_failed_amount_reply_preserves_dialogue(self):
+        await self.bot.handle(message("/credit"))
+        self.fail_next_send = True
+        async def delay(_):
+            pass
+        await process_updates(self.bot, [dict(message("12500,50"), update_id=8)], 8, sleep=delay)
+        self.assertEqual(self.bot.dialogues[IDENTITY].phase, "duration")
+        self.assertEqual(self.bot.dialogues[IDENTITY].amount, "12500.50")
+        self.assertIn("durée", self.sent[-1]["text"])
+
+    async def test_ordered_retry_and_bounded_poison_update(self):
+        calls, delays = [], []
+        class Handler:
+            async def handle(self, update):
+                calls.append(update["update_id"])
+                if update["update_id"] == 10 or (update["update_id"] == 11 and calls.count(11) == 1):
+                    raise RuntimeError("fixture failure")
+        async def delay(seconds):
+            delays.append(seconds)
+        offset = await process_updates(Handler(), [
+            {"update_id":12}, {"update_id":11}, {"update_id":10},
+            {"update_id":12}, {"update_id":9}, {"update_id":"bad"}, None
+        ], 10, sleep=delay)
+        self.assertEqual(calls,[10,10,10,11,11,12])
+        self.assertEqual(delays,[1,2,1])
+        self.assertEqual(offset,13)
 
     async def test_polling_uses_native_bot_api_methods(self):
         updates = await self.telegram.updates(0)

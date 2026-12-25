@@ -132,7 +132,7 @@ class TelegramWorkflow {
         });
     }
     List<CreditView> list(long telegramId) {
-        return tx.execute(s->credits.mine(links.lockTelegram(telegramId).orElseThrow(TelegramWorkflow::notLinked).ownerKey));
+        return tx.execute(s->credits.recentMine(links.lockTelegram(telegramId).orElseThrow(TelegramWorkflow::notLinked).ownerKey));
     }
     CreditView get(long telegramId,String reference) {
         return tx.execute(s->credits.one(links.lockTelegram(telegramId).orElseThrow(TelegramWorkflow::notLinked).ownerKey,reference));

@@ -132,12 +132,12 @@ async function run() {
     await login(samir,'samir',passwords[1],false);
     await visible(samir.locator('.account').first());
     assert.equal(await samir.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),false);
-    const samirHistory = samir.waitForResponse(r => r.request().method()==='GET' && pathname(r.url())==='/api/credits');
+    const samirHistory = samir.waitForResponse(r => r.request().method()==='GET' && pathname(r.url())==='/api/credits/page');
     await link(samir,'Mes crédits').click();
     await visible(heading(samir,'Historique de mes demandes'));
     const list = await samirHistory;
     assert.equal(list.status(),200);
-    assert.equal((await list.json()).some(row => row.reference===first),false);
+    assert.equal((await list.json()).items.some(row => row.reference===first),false);
     await samir.getByText('Chargement des demandes…',{exact:true}).waitFor({state:'hidden'});
     assert.equal(await samir.getByRole('row').filter({hasText:first}).count(),0);
     check('Isolation des crédits entre deux clients et affichage mobile');

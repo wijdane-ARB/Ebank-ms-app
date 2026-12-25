@@ -16,5 +16,16 @@ effectuée via le réseau Telegram.
 | Infrastructure | [Eureka](infra-01-eureka.png) · [Swagger](infra-02-swagger.png) · [Realm et rôles Keycloak](infra-03-keycloak-roles.png) |
 | Preuve d’intégration | [Rendu des sorties réelles des tests](infra-04-verification.png) |
 
-Aucune capture ne prétend montrer des conteneurs Docker en marche ni une
+Les captures historiques du tableau ci-dessus ne prétendent pas montrer des conteneurs Docker en marche ni une
 conversation Telegram en ligne. Voir [VERIFICATION.md](../VERIFICATION.md).
+
+
+## Vérification complémentaire du 25 décembre 2026
+
+[Annulation Telegram réelle (preuve recadrée)](telegram-live-cancellation.jpg)
+présente le canal Telegram du laboratoire historique. Elle ne capture pas un
+nouveau test de cette branche de revue ni l'intérieur des conteneurs.
+L'état Docker et les vérifications de persistance sont consignés dans
+[VERIFICATION.md](../VERIFICATION.md), séparément des captures natives.
+Ne pas publier des conversations privées, tokens, liens d'association
+ou autres identifiants réels.

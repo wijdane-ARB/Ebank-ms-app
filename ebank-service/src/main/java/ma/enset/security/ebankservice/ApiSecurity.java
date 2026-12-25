@@ -34,7 +34,7 @@ class ApiSecurity {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 .requestMatchers(HttpMethod.POST, "/customers", "/api/customers", "/accounts", "/api/accounts").hasRole("ADMIN")
-                .anyRequest().hasAnyRole("CLIENT", "CONSEILLER", "ADMIN"))
+                .anyRequest().hasAnyRole("CLIENT", "ADMIN"))
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(roles))).build();
     }
 }

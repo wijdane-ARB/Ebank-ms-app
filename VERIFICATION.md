@@ -53,3 +53,28 @@ scénarios Chromium après configuration du navigateur de test ; le parcours
 crée et décide de vraies demandes fictives. Attendre que les instances soient
 enregistrées dans Eureka **et** visibles dans le cache du Gateway avant de
 lancer les tests ou d’ouvrir le portail. Voir [le guide Angular](ebank-angular/README.md).
+
+## Contrôles complémentaires sous Docker — 25 décembre 2026
+
+- Les dix services du projet `ebank-lab` étaient en cours d'exécution ; neuf disposaient d'un état healthy et le bot Telegram était démarré.
+- Connexion réelle des comptes fictifs via Keycloak (Authorization Code + PKCE), passage par le Gateway et lecture de l'historique d'Amal : deux dossiers traités, motif et date de décision présents.
+- Contrôle d'isolation : Samir ne pouvait consulter aucune des deux références d'Amal (HTTP 404) ; accès d'Amal à l'API conseiller refusé (HTTP 403).
+- Le gestionnaire de commandes du bot exécuté dans le conteneur a appelé le véritable serveur MCP et le service Crédit : lecture des références par /status, annulation avant confirmation, puis contrôle d'un ancien bouton de confirmation. Aucun dossier additionnel n'a été créé. La sortie Telegram a été capturée en mémoire, sans envoyer de message ni effectuer de nouveau long polling. Ce contrôle ne constitue pas une nouvelle conversation sur le réseau Telegram.
+- Redémarrage ciblé de PostgreSQL et du service Crédit, sans suppression de volume. Après redémarrage, les deux services étaient healthy. Les deux demandes existantes, leurs décisions, motifs et dates étaient toujours présents dans l'API et PostgreSQL ; le lien Telegram et les contrôles d'isolation étaient conservés. Les indicateurs du conseiller restaient identiques.
+
+| Canal | Montant fictif (MAD) | Durée (mois) | Décision |
+| --- | ---: | ---: | --- |
+| Angular | 15 000 | 12 | ACCEPTED |
+| Telegram | 25 000 | 24 | REJECTED |
+
+Indicateurs : 0 en attente, 1 acceptée, 1 refusée, délai moyen 214,1265 s (environ 3 min 34 s). Aucune modification des comptes, aucune nouvelle demande créée, et aucune publication GitHub lors de ces contrôles. Les observations antérieures de l'utilisateur lors de sa démonstration Telegram réelle sont distinctes du contrôle de la logique du bot avec sortie locale ci-dessus.
+### Test Telegram réel — 25 décembre 2026, 13 h 29–13 h 30 UTC
+
+Dans Telegram Web authentifié, la commande `/status` a retourné les deux dossiers existants (15 000 MAD accepté, 25 000 MAD refusé). Une nouvelle conversation `/credit` a recueilli 1 234 MAD et 6 mois, puis a affiché le récapitulatif. Le bouton **Annuler** a été utilisé avant confirmation ; le bot réel a répondu « Conversation annulée. Aucune nouvelle demande n’a été envoyée. » Une nouvelle commande `/status` a retourné exactement les deux mêmes références et décisions. Vérification directe PostgreSQL : deux dossiers au total, un accepté, un refusé, zéro en attente. Aucun dossier ajouté. Ce contrôle a utilisé le réseau Telegram réel, le bot en cours d'exécution et son backend MCP ; il ne s'agit pas du test à sortie capturée ci-dessus. Aucune identité Telegram ni clé de service n'est publiée.
+
+### Fiabilité Telegram — correctif et non-régression (25 décembre 2026)
+
+- Le bot avançait auparavant l'offset `getUpdates` avant de traiter l'événement. Le traitement est maintenant ordonné par identifiant, avec trois tentatives au maximum (attentes 1 s et 2 s), puis abandon explicite journalisé sans contenu sensible pour éviter de bloquer tous les événements suivants. L'offset avance après traitement réussi ou abandon explicite.
+- Un échec d'envoi de la réponse après une transition restaure le dialogue précédent encore valide ; une confirmation dont le crédit a déjà été enregistré réutilise la même intention et la même autorisation idempotente. Aucun nouveau crédit n'a été créé lors du test de réessai. Cela ne garantit pas une livraison exactement une fois : les réponses peuvent être répétées après une panne, un événement peut être abandonné après trois échecs, et les dialogues sont en mémoire. En cas de doute, le client consulte /status avant de refaire une demande.
+- La course d'association entre deux clients était déjà protégée par verrou de ligne, contrainte d'unicité et gestion de DataIntegrityViolationException (HTTP 409). Un nouveau test en concurrence réelle sur deux threads et H2 en mode PostgreSQL a déclenché une violation d'unicité et vérifié un HTTP 200, un HTTP 409, un seul propriétaire de l'identifiant Telegram et zéro demande de crédit. La contrainte UNIQUE (telegram_user_id) a également été vérifiée en lecture seule dans le PostgreSQL du laboratoire. Aucun changement du schéma ou du service Java de production n'a été nécessaire. Le scénario concurrent n'a pas été exécuté sur les données du laboratoire.
+- Résultats : 9/9 tests Python (6 historiques + 3 nouveaux) dans un conteneur jetable sans accès réseau externe ; 7/7 tests Java de Crédit (6 historiques + 1 nouveau), Java 21, H2. Tous réussis. Le correctif reste dans le code local ; le bot du laboratoire n'a pas été reconstruit/redémarré pour ces tests et aucune publication GitHub n'a été effectuée.

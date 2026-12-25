@@ -36,6 +36,14 @@ class CustomerServiceApplicationTests {
         mvc.perform(post("/customers").with(client(ISSUER, ALICE))).andExpect(status().isForbidden());
         mvc.perform(get("/customers")).andExpect(status().isUnauthorized());
     }
+    @Test void advisorCannotEnumerateLegacyCustomerDirectory() throws Exception {
+        mvc.perform(get("/api/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/api/customers/1").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/api/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+           .andExpect(status().isOk());
+    }
     @Test void adminCanCreateLegacyCustomerButCannotInjectIdentity() throws Exception {
         mvc.perform(post("/customers").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
            .contentType("application/json").content("""

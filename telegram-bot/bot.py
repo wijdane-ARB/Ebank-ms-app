@@ -1,6 +1,7 @@
 """Bot E-Bank: Telegram Bot API → explicit customer confirmation → private MCP."""
 import asyncio
 from dataclasses import dataclass
+from copy import copy
 from decimal import Decimal
 import logging
 import os
@@ -37,6 +38,7 @@ EXPIRED = "Cette confirmation a expiré ou a été annulée. Lancez /credit pour
 CANCELLED = "Conversation annulée. Aucune nouvelle demande n’a été envoyée."
 GATEWAY_TIMEOUT = 12.0
 DIALOGUE_TTL = 300
+MAX_UPDATE_ATTEMPTS = 3
 
 
 class ServiceError(Exception):
@@ -177,6 +179,28 @@ class Bot:
         self.dialogues = {}
 
     async def handle(self, update):
+        # If sending a reply fails after a state transition, restore the previous
+        # live dialogue so retrying this same update keeps its original intent.
+        # A committed credit is protected by the backend's idempotent grant.
+        callback = update.get("callback_query")
+        event = callback if isinstance(callback, dict) else update.get("message")
+        actor = event.get("from") if isinstance(event, dict) else None
+        msg = event.get("message") if isinstance(callback, dict) else event
+        chat = msg.get("chat") if isinstance(msg, dict) else None
+        identity = verified_user(actor, chat)
+        prior = self.dialogues.get(identity) if identity is not None else None
+        previous = copy(prior) if prior and prior.expires_at > self.now() else None
+        try:
+            await self._handle(update)
+        except Exception:
+            if identity is not None:
+                if previous is None:
+                    self.dialogues.pop(identity, None)
+                else:
+                    self.dialogues[identity] = previous
+            raise
+
+    async def _handle(self, update):
         # Opportunistically remove abandoned conversations; no personal data is persisted in the bot.
         now = self.now()
         for identity, dialogue in list(self.dialogues.items()):
@@ -300,8 +324,6 @@ class Bot:
             line = format_credit(result)
             if not line:
                 raise ServiceError()
-            self.dialogues.pop(who, None)
-            return await self.telegram.send(who, "Demande enregistrée.\n" + line)
         except ServiceError as e:
             if e.status in (403, 409, 410):
                 self.dialogues.pop(who, None)
@@ -310,6 +332,37 @@ class Bot:
                 # on the same callback carries the same idempotency key, not a new request.
                 active.phase = "confirm"
             return await self.telegram.send(who, {403: LINK_REQUIRED, 409: DELAYED, 410: EXPIRED}.get(e.status, DELAYED))
+        # Deliver outside the business-operation exception handler: a failed
+        # reply must propagate to the bounded update retry, which restores the
+        # dialogue and reuses the same idempotent grant.
+        self.dialogues.pop(who, None)
+        return await self.telegram.send(who, "Demande enregistrée.\n" + line)
+
+
+async def process_updates(bot, updates, offset, *, sleep=asyncio.sleep):
+    """Handle each update before advancing the next getUpdates offset.
+
+    Retry a failed update in order with bounded backoff; a poison update is
+    explicitly abandoned after the retry budget so it cannot stall the queue.
+    Never log update contents, identities, tokens or transient exception text.
+    """
+    valid = [u for u in updates if isinstance(u, dict)
+             and type(u.get("update_id")) is int and u["update_id"] >= 0] if isinstance(updates, list) else []
+    for update in sorted(valid, key=lambda u: u["update_id"]):
+        if update["update_id"] < offset:
+            continue
+        for attempt in range(MAX_UPDATE_ATTEMPTS):
+            try:
+                await bot.handle(update)
+                break
+            except Exception:
+                if attempt + 1 == MAX_UPDATE_ATTEMPTS:
+                    LOG.error("Telegram update abandoned after bounded retries; no sensitive details logged.")
+                else:
+                    LOG.warning("Telegram update failed; retrying before advancing offset.")
+                    await sleep(2 ** attempt)
+        offset = update["update_id"] + 1
+    return offset
 
 
 async def main():
@@ -338,14 +391,7 @@ async def main():
                 LOG.warning("Bot API indisponible ; attente avant nouvelle lecture.")
                 await asyncio.sleep(min(2 ** min(failures, 5), 30))
                 continue
-            for update in updates if isinstance(updates, list) else []:
-                if not isinstance(update, dict) or type(update.get("update_id")) is not int:
-                    continue
-                offset = max(offset, update["update_id"] + 1)
-                try:
-                    await bot.handle(update)
-                except Exception:
-                    LOG.warning("Événement Telegram non traité ; aucun détail sensible journalisé.")
+            offset = await process_updates(bot, updates, offset)
 
 
 if __name__ == "__main__":

@@ -3,10 +3,10 @@ import {FormsModule} from '@angular/forms';
 import {BankApi,LinkChallenge,LinkInfo,apiError,dateTime} from './api';
 
 @Component({imports:[FormsModule],template:`
-<header class="hero compact"><div><p class="kicker">ESPACE CLIENT</p><h1>Association Telegram</h1>
+<header class="page-heading"><div><p class="eyebrow">Canal de demande</p><h1>Association Telegram</h1>
 <p>Associez votre compte pour déposer ou suivre vos demandes depuis le chatbot E-Bank.</p></div></header>
-<section class="panel" aria-labelledby="association">
-  <div class="section-title"><div><p class="kicker">CANAL DE DEMANDE</p><h2 id="association">Mon compte Telegram</h2></div>
+<div class="compose-layout"><section class="panel telegram-main" aria-labelledby="association">
+  <div class="section-title"><div><h2 id="association">Mon compte Telegram</h2></div>
     <button class="button secondary" type="button" (click)="refresh()" [disabled]="busy()">Actualiser</button></div>
   @if (message()) { <p class="message success" role="status">{{message()}}</p> }
   @if (error()) { <p class="message error" role="alert">{{error()}}</p> }
@@ -53,6 +53,15 @@ import {BankApi,LinkChallenge,LinkInfo,apiError,dateTime} from './api';
     }
   }
 </section>
+<aside class="panel compose-aside telegram-aside">
+  <div class="compose-glyph" aria-hidden="true"><i class="nav-icon icon-chat"></i></div>
+  <h2>Votre espace reste privé.</h2>
+  <p>L'association requiert une confirmation dans Telegram et dans votre portail E-Bank.</p>
+  <div class="aside-rule"></div>
+  <div class="command-item"><code>/credit</code><span>Faire une demande</span></div>
+  <div class="command-item"><code>/status</code><span>Suivre vos crédits</span></div>
+  <p class="muted">Ne partagez jamais votre code de confirmation.</p>
+</aside></div>
 `})
 export class TelegramPage implements OnInit {
   private readonly api = inject(BankApi);

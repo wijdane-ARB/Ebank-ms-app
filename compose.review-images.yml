@@ -1,0 +1,36 @@
+# Local-only reuse of the 2026-12-25 reviewed runtime images.
+# Apply after compose.hardening.yml and compose.qa.yml.
+# Never use this tag set with the existing ebank-lab project.
+services:
+  discovery:
+    build: !reset null
+    image: ebank-discovery-review:20261225
+    pull_policy: never
+  customer:
+    build: !reset null
+    image: ebank-customer-review:20261225
+    pull_policy: never
+  ebank-service:
+    build: !reset null
+    image: ebank-ebank-service-review:20261225
+    pull_policy: never
+  credit-service:
+    build: !reset null
+    image: ebank-credit-service-review:20261225
+    pull_policy: never
+  gateway:
+    build: !reset null
+    image: ebank-gateway-review:20261225
+    pull_policy: never
+  mcp-server:
+    build: !reset null
+    image: ebank-mcp-review:20261225
+    pull_policy: never
+  telegram-bot:
+    build: !reset null
+    image: ebank-telegram-review:20261225
+    pull_policy: never
+  angular:
+    build: !reset null
+    image: ebank-angular-review:20261225
+    pull_policy: never

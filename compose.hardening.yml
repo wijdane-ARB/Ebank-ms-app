@@ -1,0 +1,57 @@
+# Opt-in network and port isolation for a NEW local demonstration project.
+# Requires Docker Compose >=2.24.4 for !reset. Never apply to the running demo.
+x-local-security: &local-security
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  discovery:
+    <<: *local-security
+    ports: !reset []
+    networks: [services]
+  keycloak:
+    <<: *local-security
+    networks: [services, edge]
+  customer:
+    <<: *local-security
+    networks: [services]
+  ebank-service:
+    <<: *local-security
+    networks: [services]
+  postgres:
+    <<: *local-security
+    networks: [credit-db]
+  credit-service:
+    <<: *local-security
+    ports: !reset []
+    networks: [services, credit-db, mcp-plane]
+    # Advertise a service DNS name instead of a potentially unreachable IP
+    # selected from one of the other isolated networks.
+    environment:
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: credit-service
+  gateway:
+    <<: *local-security
+    ports: !reset []
+    networks: [services, web]
+  mcp-server:
+    <<: *local-security
+    networks: [mcp-plane]
+  telegram-bot:
+    <<: *local-security
+    networks: [mcp-plane, telegram-egress]
+  angular:
+    <<: *local-security
+    networks: [web, edge]
+
+networks:
+  services:
+    internal: true
+  credit-db:
+    internal: true
+  mcp-plane:
+    internal: true
+  web:
+    internal: true
+  edge: {}
+  telegram-egress: {}

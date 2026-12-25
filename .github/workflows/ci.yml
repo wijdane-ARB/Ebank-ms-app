@@ -1,0 +1,146 @@
+name: E-Bank verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  java:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile and run module tests
+        run: mvn -B -ntp -f "${{ matrix.module }}/pom.xml" verify
+      - name: Retain resolved production dependency inventory
+        if: always()
+        run: mvn -B -ntp -f "${{ matrix.module }}/pom.xml" dependency:tree -Dscope=runtime -DoutputFile=target/runtime-dependencies.txt
+      - name: Upload dependency inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-dependencies-${{ matrix.module }}
+          path: "${{ matrix.module }}/target/runtime-dependencies.txt"
+          if-no-files-found: warn
+
+  credit-migration:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17.9-alpine
+        env:
+          POSTGRES_DB: ebank_migration_test
+          POSTGRES_USER: ebank_migration_fixture
+          POSTGRES_PASSWORD: CI-fictional-migration-only
+        ports:
+          - '127.0.0.1:15432:5432'
+        options: >-
+          --health-cmd "pg_isready -U ebank_migration_fixture -d ebank_migration_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Flyway V1/V2 and schema validation on a disposable CI database
+        env:
+          EBANK_MIGRATION_TEST_URL: jdbc:postgresql://127.0.0.1:15432/ebank_migration_test
+          EBANK_MIGRATION_TEST_USER: ebank_migration_fixture
+          EBANK_MIGRATION_TEST_PASSWORD: CI-fictional-migration-only
+        run: mvn -B -ntp -f credit-service/pom.xml -Dtest=PostgreSqlMigrationTest test
+
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies and check consistency
+        run: |
+          python -m pip install --upgrade pip==26.3.1
+          python -m pip install -c mcp-server/constraints-linux-py312.txt -r mcp-server/requirements.txt -r telegram-bot/requirements.txt
+          python -m pip check
+      - name: Record resolved Python dependency inventory
+        run: python -m pip list --format=json > python-runtime-dependencies.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-runtime-dependencies
+          path: python-runtime-dependencies.json
+      - name: Bot / MCP tests (fictional identities; no real Telegram token)
+        run: python -m unittest discover -s telegram-bot -p 'test*.py' -v
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ebank-angular
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+          cache-dependency-path: ebank-angular/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test qa/pending-credit-intent.test.mjs qa/session-expiry.test.mjs qa/date-time.test.cjs
+      - run: npm run build
+      - name: Full dependency advisory inventory (including build tools)
+        shell: bash
+        run: |
+          if ! npm audit --json > npm-audit-all.json; then
+            echo "::warning::Full npm audit found advisories or failed; inspect the retained JSON."
+          fi
+      - name: Preserve complete dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-all
+          path: ebank-angular/npm-audit-all.json
+          if-no-files-found: warn
+      - name: Fail on high/critical runtime dependency advisories
+        run: npm audit --omit=dev --audit-level=high
+
+  compose:
+    runs-on: ubuntu-24.04
+    env:
+      # Deliberately fictional values; only Compose rendering, never deployment.
+      EBANK_ADMIN_USERNAME: ci-fictional
+      EBANK_ADMIN_PASSWORD: CI-not-a-real-admin-password
+      EBANK_AMAL_PASSWORD: CI-not-a-real-amal-password
+      EBANK_SAMIR_PASSWORD: CI-not-a-real-samir-password
+      EBANK_CONSEILLER_PASSWORD: CI-not-a-real-advisor-password
+      EBANK_GESTIONNAIRE_PASSWORD: CI-not-a-real-operator-password
+      EBANK_POSTGRES_PASSWORD: CI-not-a-real-database-password
+      EBANK_KEYCLOAK_DB_PASSWORD: CI-not-a-real-keycloak-db-password
+      EBANK_BOT_KEY: CI-fictional-bot-service-key-012345678901
+      EBANK_MCP_KEY: CI-fictional-mcp-service-key-987654321098
+      MCP_BOT_SECRET: CI-fictional-bot-mcp-secret-123456789012
+      TELEGRAM_BOT_TOKEN: ''
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate base, segmented, QA and production-candidate configurations
+        run: |
+          docker compose version
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardening.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml config --quiet
+          EBANK_KEYCLOAK_URL=https://identity.example.invalid EBANK_FRONTEND_ORIGIN=https://bank.example.invalid \
+            docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.production-candidate.yml config --quiet

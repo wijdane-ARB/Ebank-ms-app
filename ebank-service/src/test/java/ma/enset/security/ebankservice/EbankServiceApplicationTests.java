@@ -25,8 +25,12 @@ class EbankServiceApplicationTests {
             .satisfies(a -> assertThat(a.getBalance()).isEqualByComparingTo("150.11"));
         assertThat(accounts.getBankAccountsByCustomerId(11L)).isEmpty();
     }
-    @Test void advisorCanReadButCannotCreateAndAnonymousIsRejected() throws Exception {
+    @Test void advisorCannotReadOrCreateLegacyAccountsAndAnonymousIsRejected() throws Exception {
         mvc.perform(get("/accounts/customer/1").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/api/accounts").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))))
+           .andExpect(status().isForbidden());
+        mvc.perform(get("/accounts/customer/1").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
            .andExpect(jsonPath("$[0].customerId").value(1));
         mvc.perform(post("/api/accounts").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CONSEILLER"))))

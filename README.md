@@ -7,10 +7,10 @@ Tout est limité à une démonstration locale avec des identités fictives.
 
 ## Architecture et technologies
 
-**Java 21 · Spring Boot 3.5.8 / Spring Cloud 2025.0.1 · Eureka · Gateway WebFlux ·
+**Java 21 · Spring Boot 3.5.16 / Spring Cloud 2025.0.3 · Eureka · Gateway WebFlux ·
 Spring Security · JPA · H2 · PostgreSQL · Angular 20 · Keycloak 26.8.2 · Docker Compose.**
-La [release Spring Cloud](https://spring.io/blog/2025/12/17/spring-cloud-2025-0-1-aka-northfields-has-been-released/)
-confirme cette paire Boot/Cloud. Le MCP utilise le SDK officiel Python, pas un
+La [release historique Spring Cloud](https://spring.io/blog/2025/12/17/spring-cloud-2025-0-1-aka-northfields-has-been-released/)
+documente la compatibilité de cette famille Boot/Cloud ; cette revue actualise les versions correctives. Le MCP utilise le SDK officiel Python, pas un
 endpoint REST rebaptisé ni un LLM chargé d’autoriser une opération.
 
 ```mermaid
@@ -102,7 +102,7 @@ sequenceDiagram
   client créé par l’API d’administration n’est pas associé automatiquement :
   l’association avec le compte d’identité est une opération de provisionnement.
 - **Rôles** : `CLIENT` pour les données personnelles et la demande ;
-  `CONSEILLER` pour les indicateurs et décisions ; `ADMIN` pour les opérations
+  `CONSEILLER` pour les indicateurs et décisions du crédit, sans accès aux annuaires historiques Client/Compte ; `ADMIN` pour les opérations
   historiques de création Client/Compte, sans accès automatique aux décisions.
   Les contrôles Angular améliorent l’interface, sans remplacer ceux des API.
 - **JWT** : signatures JWKS, émetteur, expiration et audience `ebank-api`.
@@ -130,13 +130,27 @@ et les dossiers traités sont en lecture seule.
 | Méthode et chemin Gateway | Accès |
 | --- | --- |
 | GET `/api/customers/me`, `/api/accounts` | Client : identité et comptes propres. |
-| GET `/customers`, `/accounts/customer/{id}` | Routes historiques ; périmètre contrôlé par le rôle. |
+| GET `/customers`, `/accounts/customer/{id}` | Client : données propres ; ADMIN : administration. CONSEILLER exclu de ces annuaires. |
 | POST `/customers`, `/accounts` | Administrateur. |
-| GET `/api/credits`, `/api/credits/{reference}` | Client propriétaire. |
+| GET `/api/credits/page?page=0&size=20`, `/api/credits/{reference}` | Client propriétaire ; page stable ordonnée du plus récent au plus ancien. |
+| GET `/api/credits/overview` | Client propriétaire ; compteurs et quatre demandes récentes maximum. |
+| GET `/api/credits` | Compatibilité historique, tableau limité à 1 000 demandes. |
 | POST `/api/credits` | Client ; `Idempotency-Key` obligatoire. |
-| GET `/api/advisor/stats`, `/api/advisor/credits` | Conseiller ; `startDate` et `endDate` facultatives au format AAAA-MM-JJ. |
+| GET `/api/advisor/dashboard?page=0&size=20` | Conseiller ; indicateurs, canaux et page de demandes sur la période. |
+| GET `/api/advisor/stats`, `/api/advisor/credits` | Conseiller ; compatibilité historique, liste limitée à 1 000 demandes. |
 | POST `/api/advisor/credits/{id}/decision` | Conseiller ; `{status, reason}`, statut final et motif non vide. |
 | GET/POST/DELETE `/api/telegram/link`, POST `/api/telegram/link/confirm` | Client ; état, association, révocation et validation du code. |
+
+Les pages retournent `{items,totalElements,page,size,totalPages}` ;
+`page` commence à 0 (maximum 10 000), `size` vaut 20 par défaut
+(1 à 100). Une page hors résultats renvoie une liste vide ; une borne
+invalide ou une ancienne liste au-delà de 1 000 éléments renvoie 400.
+Les filtres Conseiller `startDate` et `endDate` sont facultatifs,
+des dates civiles UTC inclusives au format AAAA-MM-JJ. Les indicateurs
+et compteurs du tableau de bord concernent toute la période filtrée,
+pas seulement la page affichée. Telegram affiche les 10 demandes
+récentes au maximum.
+
 
 - Portail : [localhost:4200](http://localhost:4200/)
 - Keycloak : [localhost:18089](http://localhost:18089/admin/)
@@ -151,8 +165,8 @@ et les dossiers traités sont en lecture seule.
 Dans PowerShell, avec Docker Desktop en mode Linux, dans un nouveau dossier :
 
 ```powershell
-git clone https://github.com/wijdane-ARB/Ebanc-ms-app.git
-cd Ebanc-ms-app
+git clone https://github.com/wijdane-ARB/Ebank-ms-app.git
+cd Ebank-ms-app
 git switch feature/ebank-credit-integration
 Copy-Item .env.example .env
 notepad .env
@@ -193,7 +207,7 @@ dans `.env` (origine Angular et émetteur Keycloak).
 ## Tests, captures et limites
 
 Voir [VERIFICATION.md](VERIFICATION.md) pour les résultats observés et
-[screenshots/](screenshots/) pour les preuves disponibles. Tests automatisés :
+[screenshots/](screenshots/) pour les preuves disponibles. Les captures historiques proviennent du navigateur réel sur pile native, avec simulation de Telegram via MCP. La vérification Docker/Telegram réel du laboratoire du 25 décembre 2026 est documentée séparément dans VERIFICATION.md. Elle ne démontre pas l’exécution de cette nouvelle branche de revue. Tests automatisés :
 compilation Maven par module, Angular, règles métier et isolation client, puis
 tests Python du bot/MCP. Ne pas confondre un vrai appel MCP ou une simulation de
 mise à jour Telegram avec une conversation exécutée via le réseau Telegram.
@@ -219,3 +233,25 @@ L’intérêt du projet est de faire respecter la même décision métier, avec 
 identité et la même trace, quel que soit le canal. Ce laboratoire ne constitue pas
 un service bancaire exploitable en production : TLS, gestion de secrets dédiée,
 exploitation et conformité devraient faire l’objet d’une conception distincte.
+
+
+## Reproductibilité et CI (revue locale, non publiée)
+
+La CI proposée dans [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+compile et teste les cinq modules Java 21, installe les dépendances Python
+3.12 contraintes et teste Bot/MCP avec identités fictives, vérifie TypeScript,
+les régressions de session et de nouvelle tentative, puis compile Angular.
+Elle vérifie également les quatre variantes Compose avec des valeurs
+fictives. Aucun déploiement ni appel Telegram réel n'est effectué par la CI.
+
+Les tests d'intégration navigateur `npm run qa:browser` et
+`tests/stack_integration.py` nécessitent une pile locale jetable avec des
+identités fictives ; ils peuvent créer/modifier des données de démonstration.
+Ne pas les lancer contre la pile active sans validation. Les preuves de la
+pile historique restent distinctes des résultats de cette revue.
+
+Les secrets sont privés : `.env`, `.env.hardened`, `.env.production`,
+tokens, mots de passe et captures générées ne doivent jamais être versionnés.
+La configuration de production est un candidat de revue et non une solution
+bancaire certifiée. Elle requiert TLS, provisionnement sécurisé d'identités,
+migrations contrôlées et validation d'exploitation (voir [DEPLOYMENT_HARDENING.md](DEPLOYMENT_HARDENING.md)).

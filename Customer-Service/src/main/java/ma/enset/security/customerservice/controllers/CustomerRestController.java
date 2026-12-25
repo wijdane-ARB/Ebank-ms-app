@@ -32,7 +32,7 @@ public class CustomerRestController {
         return customers.saveCustomer(Customer.builder().name(customer.name()).email(customer.email()).build());
     }
     private boolean isClient(Authentication a) {
-        return a.getAuthorities().stream().noneMatch(r -> r.getAuthority().equals("ROLE_ADMIN") || r.getAuthority().equals("ROLE_CONSEILLER"));
+        return a.getAuthorities().stream().noneMatch(r -> r.getAuthority().equals("ROLE_ADMIN"));
     }
     public record NewCustomer(@NotBlank @Size(max=120) String name, @Email @NotBlank @Size(max=254) String email) {}
 }

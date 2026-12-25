@@ -185,6 +185,85 @@ class CreditIntegrationTest {
         assertThat(workflow.one(ALICE.ownerKey(),a.reference()).decisionReason()).isEqualTo("Dossier complet");
     }
 
+    @Test void pagesAreBoundedStableAndOwnerScoped() throws Exception {
+        var first=workflow.submitAngular(ALICE,INPUT,"page-order-001");
+        var second=workflow.submitAngular(ALICE,INPUT,"page-order-002");
+        var third=workflow.submitAngular(ALICE,INPUT,"page-order-003");
+        workflow.submitAngular(BOB,INPUT,"different-owner-001");
+        var a=workflow.minePage(ALICE.ownerKey(),0,2);
+        var b=workflow.minePage(ALICE.ownerKey(),1,2);
+        assertThat(a.items()).extracting(CreditView::id).containsExactly(third.id(),second.id());
+        assertThat(b.items()).extracting(CreditView::id).containsExactly(first.id());
+        assertThat(a.totalElements()).isEqualTo(3);
+        assertThat(a.totalPages()).isEqualTo(2);
+        assertThat(workflow.minePage(ALICE.ownerKey(),2,2).items()).isEmpty();
+        assertThat(workflow.overview(BOB.ownerKey()).counts()).isEqualTo(new StatusCounts(1,0,0));
+        assertThat(workflow.overview(BOB.ownerKey()).recent()).extracting(CreditView::customerId).containsExactly(2L);
+
+        mvc.perform(get("/api/credits/page").with(as("alice","CLIENT")).param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.totalPages").value(3));
+        mvc.perform(get("/api/credits/page").with(as("alice","CLIENT")).param("size","101"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/credits/page").with(as("alice","CLIENT")).param("page","-1"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/credits/page").with(as("alice","CLIENT")).param("page","10001"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/credits/page").with(as("advisor","CONSEILLER")))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/credits/overview").with(as("alice","CLIENT")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.counts.pending").value(3))
+            .andExpect(jsonPath("$.recent.length()").value(3));
+    }
+
+    @Test void dashboardAggregatesTheWholeUtcPeriodNotOnlyTheCurrentPage() throws Exception {
+        now.set(Instant.parse("2026-10-11T23:59:59.999Z"));
+        workflow.submitAngular(BOB,INPUT,"outside-before");
+        now.set(Instant.parse("2026-10-12T00:00:00Z"));
+        var a=workflow.submitAngular(ALICE,INPUT,"inside-at-start");
+        var link=beginLink(ALICE,42);
+        telegram.confirm(ALICE.ownerKey(),link.code());
+        var b=telegram.useGrant(telegram.grant(new GrantInput(42,INPUT.amount(),INPUT.durationMonths(),"intent-dashboard-01")).grant());
+        now.set(Instant.parse("2026-10-12T00:00:00.123400Z"));
+        workflow.decision(a.id(),"advisor",new DecisionInput(CreditStatus.ACCEPTED,"Complet"));
+        now.set(Instant.parse("2026-10-12T00:00:00.321800Z"));
+        workflow.decision(b.id(),"advisor",new DecisionInput(CreditStatus.REJECTED,"Incomplet"));
+        now.set(Instant.parse("2026-10-12T23:59:59.999Z"));
+        var c=workflow.submitAngular(BOB,INPUT,"inside-at-end");
+        now.set(Instant.parse("2026-10-13T00:00:00Z"));
+        workflow.submitAngular(ALICE,INPUT,"outside-after");
+        LocalDate day=LocalDate.parse("2026-10-12");
+        var dashboard=workflow.dashboard(day,day,0,1);
+        assertThat(dashboard.stats()).isEqualTo(new Stats(1,1,1,0.222));
+        assertThat(dashboard.channels()).isEqualTo(new ChannelCounts(2,1));
+        assertThat(dashboard.records().totalElements()).isEqualTo(3);
+        assertThat(dashboard.records().items()).extracting(CreditView::id).containsExactly(c.id());
+        assertThat(workflow.dashboard(day,day,1,1).stats()).isEqualTo(dashboard.stats());
+        assertThat(workflow.stats(day,day)).isEqualTo(dashboard.stats());
+        assertThat(workflow.dashboard(day.plusDays(2),day.plusDays(2),0,1).stats()).isEqualTo(new Stats(0,0,0,null));
+        mvc.perform(get("/api/advisor/dashboard").with(as("advisor","CONSEILLER"))
+            .param("startDate",day.toString()).param("endDate",day.toString()).param("size","1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.records.totalElements").value(3))
+            .andExpect(jsonPath("$.records.items.length()").value(1))
+            .andExpect(jsonPath("$.stats.rejected").value(1)).andExpect(jsonPath("$.channels.telegram").value(1));
+        mvc.perform(get("/api/advisor/dashboard").with(as("advisor","CONSEILLER"))
+            .param("startDate","10000-01-01")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/advisor/dashboard").with(as("alice","CLIENT"))).andExpect(status().isForbidden());
+    }
+
+    @Test void recentCustomerAndTelegramHistoryStayBoundedButTotalsCoverAll() {
+        List<Long> expected=new ArrayList<>();
+        for(int i=0;i<12;i++) {
+            var row=workflow.submitAngular(ALICE,INPUT,"recent-owner-"+i);
+            expected.addFirst(row.id());
+        }
+        assertThat(workflow.overview(ALICE.ownerKey()).counts()).isEqualTo(new StatusCounts(12,0,0));
+        assertThat(workflow.overview(ALICE.ownerKey()).recent()).extracting(CreditView::id)
+            .containsExactlyElementsOf(expected.subList(0,4));
+        assertThat(workflow.recentMine(ALICE.ownerKey())).extracting(CreditView::id)
+            .containsExactlyElementsOf(expected.subList(0,10));
+    }
+
     @Test void concurrentSubmissionsAndDecisionsAreSerialized() throws Exception {
         try (var executor=Executors.newFixedThreadPool(4)) {
             var b=new CyclicBarrier(4);
@@ -204,6 +283,34 @@ class CreditIntegrationTest {
             assertThat(statuses).containsExactlyInAnyOrder(200,409);
             assertThat(workflow.one(ALICE.ownerKey(),refs.getFirst()).decidedAt()).isNotNull();
         }
+    }
+
+    @Test void concurrentTelegramConfirmationsCannotClaimSameAccount() throws Exception {
+        long sharedTelegramId=654321L;
+        var alice=beginLink(ALICE,sharedTelegramId);
+        var bob=beginLink(BOB,sharedTelegramId);
+        try (var executor=Executors.newFixedThreadPool(2)) {
+            var barrier=new CyclicBarrier(2);
+            List<Callable<Integer>> attempts=List.of(
+                ()->confirmTogether(barrier,"alice",alice.code()),
+                ()->confirmTogether(barrier,"bob",bob.code()));
+            List<Integer> statuses=new ArrayList<>();
+            for(var future:executor.invokeAll(attempts,15,TimeUnit.SECONDS)) statuses.add(future.get());
+            assertThat(statuses).containsExactlyInAnyOrder(200,409);
+        }
+        var winner=links.findByTelegramUserId(sharedTelegramId).orElseThrow();
+        var loser=winner.ownerKey.equals(ALICE.ownerKey())?BOB:ALICE;
+        assertThat(telegram.info(winner.ownerKey).status()).isEqualTo("LINKED");
+        assertThat(telegram.info(loser.ownerKey()).telegramUserId()).isNull();
+        assertThat(links.findAll().stream().filter(l->l.telegramUserId!=null).count()).isEqualTo(1);
+        assertThat(credits.count()).isZero();
+    }
+
+    private int confirmTogether(CyclicBarrier barrier,String subject,String code) throws Exception {
+        barrier.await(8,TimeUnit.SECONDS);
+        return mvc.perform(post("/api/telegram/link/confirm").with(as(subject,"CLIENT"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\""+code+"\"}"))
+            .andReturn().getResponse().getStatus();
     }
 
     private int decideTogether(CyclicBarrier barrier,long id,CreditStatus outcome) throws Exception {

@@ -1,14 +1,20 @@
 import {HttpClient, HttpErrorResponse, HttpInterceptorFn} from '@angular/common/http';
 import {inject, Injectable} from '@angular/core';
-import {firstValueFrom, from, switchMap} from 'rxjs';
+import {catchError, firstValueFrom, from, switchMap, throwError} from 'rxjs';
 import {Auth} from './auth';
 
 export const bankAuth: HttpInterceptorFn = (req, next) => {
   // Ne pas ajouter le jeton aux URL absolues, même si un appelant se trompe.
   if (!req.url.startsWith('/api/')) return next(req);
-  return from(inject(Auth).accessToken()).pipe(switchMap(token =>
-    next(req.clone({setHeaders:{Authorization:`Bearer ${token}`}}))
-  ));
+  const auth = inject(Auth);
+  const epoch = auth.generation();
+  return from(auth.accessToken()).pipe(switchMap(token => {
+    if (!auth.isCurrent(epoch)) return throwError(() => new Error('Session expirée. Veuillez vous reconnecter.'));
+    return next(req.clone({setHeaders:{Authorization:`Bearer ${token}`}})).pipe(catchError(error => {
+      if (error instanceof HttpErrorResponse && error.status === 401) auth.rejectSession(epoch);
+      return throwError(() => error);
+    }));
+  }));
 };
 
 export type CreditStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
@@ -18,7 +24,12 @@ export interface Credit {
   durationMonths:number; status:CreditStatus; channel:'ANGULAR' | 'TELEGRAM'; submittedAt:string;
   decidedAt:string | null; decisionReason:string | null; advisorId:string | number | null;
 }
-export interface Stats {pending:number; accepted:number; rejected:number; averageProcessingSeconds:number | null}
+export interface StatusCounts {pending:number; accepted:number; rejected:number}
+export interface Stats extends StatusCounts {averageProcessingSeconds:number | null}
+export interface ChannelCounts {angular:number; telegram:number}
+export interface CreditPage {items:Credit[]; totalElements:number; page:number; size:number; totalPages:number}
+export interface CustomerOverview {counts:StatusCounts; recent:Credit[]}
+export interface AdvisorDashboard {stats:Stats; channels:ChannelCounts; records:CreditPage}
 export interface Account {
   id:string | number; balance:number | string; type:string; currency?:string | null;
   createdAt?:string | null;
@@ -34,6 +45,13 @@ export class BankApi {
   customer() { return firstValueFrom(this.http.get<Customer>('/api/customers/me')); }
   accounts() { return firstValueFrom(this.http.get<Account[]>('/api/accounts')); }
   credits() { return firstValueFrom(this.http.get<Credit[]>('/api/credits')); }
+  creditsPage(page=0,size=20) {
+    return firstValueFrom(this.http.get<CreditPage>('/api/credits/page',{params:{page,size}}));
+  }
+  creditOverview() { return firstValueFrom(this.http.get<CustomerOverview>('/api/credits/overview')); }
+  advisorDashboard(startDate:string,endDate:string,page=0,size=20) {
+    return firstValueFrom(this.http.get<AdvisorDashboard>('/api/advisor/dashboard',{params:{...filters(startDate,endDate),page,size}}));
+  }
   submit(draft:CreditDraft,key:string) {
     return firstValueFrom(this.http.post<Credit>('/api/credits',draft,{headers:{'Idempotency-Key':key}}));
   }
@@ -58,11 +76,7 @@ function filters(startDate:string,endDate:string): Record<string,string> {
 
 export const stateText: Record<CreditStatus,string> = {PENDING:'En attente',ACCEPTED:'Acceptée',REJECTED:'Refusée'};
 export const money = (value:number|string) => new Intl.NumberFormat('fr-MA',{style:'currency',currency:'MAD'}).format(Number(value));
-export const dateTime = (value:string|null|undefined) => {
-  if (!value) return '—';
-  const dt = new Date(value);
-  return Number.isNaN(dt.getTime()) ? '—' : new Intl.DateTimeFormat('fr-MA',{dateStyle:'medium',timeStyle:'short'}).format(dt);
-};
+export {dateTime} from './date-time';
 export function apiError(error:unknown,fallback='Action impossible. Veuillez réessayer.'): string {
   if (error instanceof HttpErrorResponse) {
     return ({
