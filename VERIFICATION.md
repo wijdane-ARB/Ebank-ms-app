@@ -9,16 +9,7 @@ fonctionnalités existantes, dont Docker et Telegram réel/MCP ;
 La première table et les sections initiales ci-dessous sont **historiques**,
 pas le bilan des versions actuelles.
 
-**ÉTAT DE LIVRAISON ACADÉMIQUE : INCOMPLET (NO-GO).** Le
-[PDF officiel, Projet E-Bank – Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details)
-du Pr. Mohamed YOUSSFI (échéance affichée : **27 décembre 2026, 23 h 59**)
-impose Kafka et un service de notifications en plus du parcours Angular /
-Telegram via MCP. La pile gelée ne contient ni Kafka, ni producteur
-d'événements de crédit, ni consommateur Notifications, ni affichage des
-notifications dans Angular. Le test obligatoire de reprise/rejeu est absent.
-Aucun résultat Kafka n'est revendiqué. Le parcours crédit seul a passé la
-régression intégrée, mais le travail ne satisfait pas encore l'énoncé complet.
-Le rendu final n'est pas effectué.
+**État final en cours :** développement limité aux événements Kafka, au microservice Notifications et à leur présentation Angular. Le socle 302340b et les validations historiques sont conservés. Voir [revue académique actuelle](docs/ACADEMIC_RELEASE_REVIEW.md) pour distinguer les tests nouveaux des anciens. Un GO exige le build Docker complet et le scénario obligatoire de reprise/rejeu.
 
 ## Vérifications historiques (versions d'origine)
 
@@ -36,7 +27,7 @@ Le rendu final n'est pas effectué.
 ## Commandes de vérification (dépendances gelées)
 
 ```sh
-for module in dicovery-sevice Customer-Service ebank-service gateway-service credit-service; do
+for module in dicovery-sevice Customer-Service ebank-service gateway-service credit-service notification-service; do
   bash mvnw -f "$module/pom.xml" verify || exit 1
 done
 # Node.js 22.24.0 ; Java 21.

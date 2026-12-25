@@ -5,20 +5,13 @@ Cette extension conserve le dépôt et les services d’origine. Elle relie deux
 soumission, **le portail Angular et Telegram**, à une seule base de décisions de crédit.
 Tout est limité à une démonstration locale avec des identités fictives.
 
-**ÉTAT DE LIVRAISON ACADÉMIQUE : INCOMPLET (NO-GO).** Le
-[PDF officiel, Projet E-Bank – Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details)
-du Pr. Mohamed YOUSSFI (échéance affichée : **27 décembre 2026, 23 h 59**)
-impose Kafka et un service de notifications en plus du parcours Angular /
-Telegram via MCP. La pile gelée ne contient ni Kafka, ni producteur
-d'événements de crédit, ni consommateur Notifications, ni affichage des
-notifications dans Angular. Le test obligatoire de reprise/rejeu est absent.
-Aucun résultat Kafka n'est revendiqué. Le parcours crédit seul a passé la
-régression intégrée, mais le travail ne satisfait pas encore l'énoncé complet.
-Le rendu final n'est pas effectué.
+**ÉTAT DE LIVRAISON : validation finale en cours (NO-GO tant que les tests obligatoires ne sont pas validés).**
+
+Le [PDF officiel, Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details) de Pr. Mohamed YOUSSFI (échéance : **27 décembre 2026, 23 h 59**) impose Kafka et un service Notifications en plus du parcours Angular / Telegram via MCP. Le candidat final ajoute ces composants au parcours historique validé en 302340b. Voir [la revue académique](docs/ACADEMIC_RELEASE_REVIEW.md). Aucun rendu ni publication effectué.
 
 ## Architecture et technologies
 
-**Architecture réellement exécutée : Java 21 · Spring Boot 4.1.4 /
+**Architecture du candidat final : Java 21 · Spring Boot 4.1.4 /
 Spring Cloud 2025.1.6 · Eureka · Gateway WebFlux · Spring Security · JPA ·
 H2 · PostgreSQL 17.9 · Angular 22.3.4 (CLI/build 22.3.2, TypeScript 6.0.3) ·
 Keycloak 26.8.2 · Docker Compose.** Node.js 22.24.0 et Python 3.12.
@@ -37,7 +30,11 @@ flowchart LR
   G -->|"lb:// · Eureka"| S["Crédits :8058"]
   B -->|"JWT original /me"| U
   S -->|"JWT original /me"| U
-  S --> P[("PostgreSQL")]
+  S --> P[("PostgreSQL crédit + outbox")]
+  P -->|"Après commit : publication confirmée"| Q["Kafka KRaft · ebank.credit.events.v1"]
+  Q -->|"Décisions · eventId unique"| N["Notifications :8059"]
+  N --> NP[("PostgreSQL notifications")]
+  G -->|"GET /api/notifications (JWT)"| N
   T["Telegram · API officielle"] --> O["Bot · long polling"]
   O -->|"Association et autorisation ponctuelle"| S
   O -->|"Streamable HTTP · MCP"| M["Serveur MCP privé"]
@@ -53,34 +50,44 @@ flowchart LR
 | `mcp-server` / `telegram-bot` | Outils MCP authentifiés et conversations françaises ; aucun accès direct du bot à la base et aucune soumission hors MCP. |
 | `ebank-angular` | Portail client, formulaire, confirmation, historique, liaison Telegram et espace conseiller. |
 
-## État des exigences de l'énoncé complet
+## Événements et notifications
 
-| Exigence | État du candidat gelé |
+| Composant | Rôle |
 | --- | --- |
-| Service crédit Spring Boot, base dédiée, Gateway, référence et état initial | Vérifié |
-| Dépôt Angular et Telegram réel via MCP, identité vérifiée, confirmation | Vérifié |
-| Historique commun, acceptation/refus motivés, persistance | Vérifié |
-| Indicateurs conseiller, délai moyen, filtre de dépôt | Vérifié |
-| Annulation Telegram avant confirmation | Preuve historique réelle + tests du bot ; non répétée en conversation réelle dans la régression majeure |
-| Publication des créations et décisions après persistance, clé Kafka = référence, ID d'événement unique | **Non implémenté** |
-| Microservice Notifications, consommation de décisions, stockage et affichage Angular idempotents | **Non implémenté** |
-| Arrêter consommateur avant décision, redémarrer, réception, rejouer événement sans doublon | **Non exécuté** |
-| Extension choisie : état du crédit dans Telegram | Vérifié en conversation réelle |
-| Configuration/documentation/scénario et architecture Kafka | **Manquants** |
-| Rendu Classroom | Non finalisé |
+| `credit_outbox` (Flyway V3) | Ligne d'événement immuable enregistrée dans la même transaction que le crédit. Publication asynchrone après validation durable. |
+| Kafka | Topic `ebank.credit.events.v1`, clé = référence du crédit. Broker KRaft local, une partition, facteur de réplication 1, volume durable. |
+| `notification-service` + PostgreSQL dédié | Consomme uniquement les décisions, persiste avec contrainte unique sur eventId avant acquittement. |
+| Gateway + Angular | `GET /api/notifications?limit=50`, JWT et rôle CLIENT, propriétaire dérivé de (iss, sub) côté serveur. |
 
-**Architecture cible (plan uniquement, non implémentée).** Après
-persistance d'une création (Angular ou Telegram) ou d'une décision, le
-microservice Crédits devra publier un événement Kafka avec la référence
-comme clé et un ID d'événement unique. Un microservice Notifications
-distinct devra consommer les décisions, enregistrer une notification
-visible dans Angular par son propriétaire et rester idempotent au rejeu.
-La démonstration devra arrêter le consommateur avant une décision, le
-redémarrer pour recevoir la notification, puis rejouer le même événement
-et prouver l'absence de doublon. Le diagramme existant ci-dessus représente
-uniquement les services actuellement implémentés ; il ne comporte pas
-Kafka ni Notifications. Aucun topic, configuration ou test n'est prétendu
-existant. Un tel ajout serait un développement futur, hors gel actuel.
+Les événements `CREDIT_CREATED` et `CREDIT_DECIDED` couvrent ANGULAR et TELEGRAM avec UUID stable distinct, référence, pseudonyme de propriétaire, canal, état et horodatage UTC. Aucun montant, motif, token ou e-mail n'est publié. En cas d'échec du broker, l'événement d'outbox reste en attente. Livraison au moins une fois, pas de promesse exactly-once entre DB et Kafka. Consommation idempotente : le rejeu n'insère pas de nouvelle notification. Les créations ne créent pas de notifications.
+
+```mermaid
+sequenceDiagram
+  participant C as Angular ou Telegram/MCP
+  participant S as Crédit
+  participant P as PostgreSQL crédit
+  participant K as Kafka
+  participant N as Notifications
+  participant D as PostgreSQL notifications
+  participant A as Angular via Gateway
+  C->>S: Confirmer
+  S->>P: Transaction crédit + outbox CREATED
+  P-->>S: Commit
+  S-->>C: Référence
+  S->>K: CREDIT_CREATED (clé référence)
+  Note over S,P: Décision conseiller + outbox DECIDED, commit
+  S->>K: CREDIT_DECIDED (UUID stable)
+  K->>N: Livraison ou reprise
+  N->>D: INSERT idempotent par eventId
+  D-->>N: Commit
+  N-->>K: Acquittement
+  A->>N: GET notifications (JWT)
+  N-->>A: Notifications du propriétaire
+```
+
+Kafka est sur un réseau interne sans port publié, et la DB Notifications est séparée. En production, TLS/SASL/ACL, haute disponibilité, supervision et rétention de l'outbox restent nécessaires. Le contournement JVM officiel pour CVE-2026-114938 (`-XX:-UseBASE64Intrinsics`) est appliqué, sans prétendre certifier l'image.
+
+Les 19 captures historiques de 302340b sont conservées. La matrice et les preuves nouvelles sont suivies dans [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Le scénario arrêt du consommateur/reprise/rejeu doit être démontré sur le candidat final.
 
 ## Séquences de soumission
 
@@ -176,6 +183,7 @@ et les dossiers traités sont en lecture seule.
 | GET `/customers`, `/accounts/customer/{id}` | Client : données propres ; ADMIN : administration. CONSEILLER exclu de ces annuaires. |
 | POST `/customers`, `/accounts` | Administrateur. |
 | GET `/api/credits/page?page=0&size=20`, `/api/credits/{reference}` | Client propriétaire ; page stable ordonnée du plus récent au plus ancien. |
+| GET `/api/notifications?limit=50` | Client propriétaire ; notifications de décision, limite 1–100. |
 | GET `/api/credits/overview` | Client propriétaire ; compteurs et quatre demandes récentes maximum. |
 | GET `/api/credits` | Compatibilité historique, tableau limité à 1 000 demandes. |
 | POST `/api/credits` | Client ; `Idempotency-Key` obligatoire. |
@@ -203,14 +211,9 @@ récentes au maximum.
   Les routes internes ne sont pas documentées publiquement et ne passent pas par le Gateway.
 - Les ports exposés par Compose écoutent exclusivement sur `127.0.0.1`.
 
-## Installer et démarrer (architecture actuelle uniquement)
+## Installer et démarrer (candidat académique)
 
-La copie source doit correspondre au candidat testé
-`302340b5c7ceaf96e6b05dbc11bbc4ac4f1fc3d0`, lignes de code inchangées dans
-le commit de documentation `dfa7cd6af8629d1a704bb2962bb7f9b257c60901`.
-Ne pas utiliser l'ancienne branche publique `feature/ebank-credit-integration`
-comme équivalent de la révision testée. Depuis le dossier de la copie source
-revue, Docker Desktop Linux et Compose >= 2.24.4 :
+Partir du commit final indiqué dans la revue académique, et non du dépôt historique encore publié. Le socle validé reste 302340b ; la branche de revue ajoute Kafka et Notifications. Docker Desktop Linux et Compose >= 2.24.4.
 
 Pour garantir un contexte Docker propre, partir d'une copie issue de Git
 plutôt que d'un dossier local contenant des fichiers ignorés. Depuis la
@@ -237,7 +240,7 @@ notepad .env.academic
 ```
 
 Renseigner des mots de passe fictifs distincts pour admin, amal, samir,
-conseiller et gestionnaire, pour PostgreSQL, et trois clés internes distinctes
+conseiller et gestionnaire, pour les deux PostgreSQL (EBANK_POSTGRES_PASSWORD et EBANK_NOTIFICATION_DB_PASSWORD distincts), et trois clés internes distinctes
 d'au moins 32 caractères (`EBANK_BOT_KEY`, `EBANK_MCP_KEY`, `MCP_BOT_SECRET`).
 Générer séparément chaque clé en PowerShell 7 via
 `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
@@ -263,13 +266,7 @@ docker compose -p ebank-academic --env-file .env.academic -f docker-compose.yml 
 Ouvrir http://localhost:14300/ ou http://localhost:28090/admin/.
 Le profil renforcé ne publie ni Eureka, ni Gateway, ni Swagger, ni SQL,
 ni MCP. Les volumes sont isolés par projet ; QA force le token Telegram vide.
-Le rendu Compose a été vérifié avec des paramètres fictifs. La régression
-intégrale a utilisé des images runtime issues des JAR/dist vérifiés, pas un
-nouveau build multi-stage complet. La commande ci-dessus est donc une
-procédure de reproduction proposée, non une exécution fraîche déjà observée.
-Ne pas partager de volumes/identifiants de la pile active, ne pas utiliser
-`down -v`. Le profil QA requiert environ 5,5 Gio de plafonds cumulés,
-hors Docker/WSL et compilation. Aucun Kafka n'est démarré.
+La plateforme utilise 13 services permanents et un conteneur kafka-init qui doit terminer avec le code 0. Le topic est créé explicitement ; Kafka et les bases ne sont pas exposés à l'hôte. Les plafonds QA totalisent environ 7,625 Gio (7,875 Gio pendant l'init), hors Docker/WSL et compilation. Ne pas utiliser de volumes partagés, de nettoyage global ni de down -v sur la pile originale. Voir la revue académique pour les builds réellement observés.
 
 ### Activer et vérifier Telegram / MCP
 
@@ -305,13 +302,13 @@ Voir [VERIFICATION.md](VERIFICATION.md) et
 Tests rapportés : 21 Java (dont PostgreSQL/Flyway jetable), 10 frontend,
 9 Python précédemment validés. La pile majeure à 10 services (9 healthchecks
 déclarés) a passé l'authentification, Angular, Telegram réel/MCP, idempotence,
-décisions et persistance. Aucun test Kafka/Notifications n'a été exécuté.
+décisions et persistance. Ces résultats appartiennent au socle historique. Les nouvelles validations sont suivies séparément dans la revue académique.
 
 Les illustrations ci-dessous sont des captures historiques natives.
 Les [19 captures majeures](screenshots/major-302340b/) (12 navigateur
 et 7 régressions/Telegram) sont séparées, contrôlées avec SHA-256 dans
 le rapport majeur. Voir [index des preuves](screenshots/README.md).
-Ces éléments ne montrent pas le volet Kafka absent.
+Ces éléments historiques ne prouvent pas le volet Kafka.
 
 ![Accueil de l’application de démonstration](screenshots/angular-01-accueil.png)
 
@@ -330,7 +327,7 @@ canal Telegram a été testé en ligne ou uniquement en laboratoire.
 
 ## Conclusion
 
-**Le travail académique ne satisfait pas encore l'énoncé complet : Kafka, Notifications et leur scénario obligatoire restent absents.**
+**Le GO académique dépend des validations réelles de l'intégration Kafka/Notifications et du build complet.**
 
 L’intérêt du projet est de faire respecter la même décision métier, avec la même
 identité et la même trace, quel que soit le canal. Ce laboratoire ne constitue pas
@@ -341,7 +338,7 @@ exploitation et conformité devraient faire l’objet d’une conception distinc
 ## Reproductibilité et CI (revue locale, non publiée)
 
 La CI proposée dans [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-compile et teste les cinq modules Java 21, vérifie la migration PostgreSQL jetable, installe les dépendances Python
+compile et teste les six modules Java 21, vérifie la migration PostgreSQL jetable, installe les dépendances Python
 3.12 contraintes et teste Bot/MCP avec identités fictives, vérifie TypeScript,
 les régressions de session et de nouvelle tentative, puis compile Angular.
 Elle vérifie également les quatre variantes Compose avec des valeurs
@@ -359,4 +356,4 @@ La configuration de production est un candidat de revue et non une solution
 bancaire certifiée. Elle requiert TLS, provisionnement sécurisé d'identités,
 migrations contrôlées et validation d'exploitation (voir [DEPLOYMENT_HARDENING.md](DEPLOYMENT_HARDENING.md)).
 
-**État du build source (25 décembre) : partiel.** Eureka a passé un véritable build multi-stage propre (Maven verify : 1/1). MCP et Telegram ont passé les builds source sans cache et le test isolé Python (9/9). Les quatre autres microservices Java et Angular n'ont pas été reconstruits intégralement depuis les Dockerfiles en raison de la réserve physique de D: (3,30 Gio disponibles). Le build complet ne doit pas être déclaré réussi. Voir [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Le volet obligatoire Kafka/Notifications reste absent.
+**Historique du build source du socle (avant reprise) : partiel.** Eureka a passé un véritable build multi-stage propre (Maven verify : 1/1). MCP et Telegram ont passé les builds source sans cache et le test isolé Python (9/9). Les quatre autres microservices Java et Angular n'ont pas été reconstruits intégralement depuis les Dockerfiles en raison de la réserve physique de D: (3,30 Gio disponibles). Le build complet ne doit pas être déclaré réussi. Voir [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Ce paragraphe décrit le précédent build du socle ; consulter la revue actuelle pour le nouveau candidat.

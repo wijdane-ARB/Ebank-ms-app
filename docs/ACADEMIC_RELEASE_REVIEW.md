@@ -1,3 +1,22 @@
+# Academic release review — final Kafka/notifications candidate
+
+**Current gate: NO-GO pending final source build and live recovery/replay.** Wijdane explicitly resumed implementation on 25 December; prior frozen release decision below is retained as historical evidence. The official three-page assignment was inspected directly on the same day. The deadline remains 27 December, 23:59. Scope: Kafka creation/decision outbox, durable notification consumer, secured Gateway/Angular feed; no unrelated feature work.
+
+The historical major commit 302340b, documentation 1c6ff49 and hardened fallback 0c1534e are preserved. Work is on local review/academic-kafka-notifications. Original 28d520f, its volumes and bot remain untouched. No push, merge or Classroom submission is authorized.
+
+## Current gate checklist
+
+| Mandatory requirement | Evidence status |
+| --- | --- |
+| Original two-channel credit workflow, role isolation, dashboard and idempotency | Historically PASS on 302340b; integrated regression of final candidate pending. |
+| Creation and decision events, reference key, event UUID, after DB commit | Implementation added, focused source tests in progress; broker tests pending. |
+| Persistent client-scoped notifications and duplicate prevention | Implementation added; focused source tests in progress; consumer-stop/recovery/replay pending. |
+| Fresh source build of all nine application images | In progress in dedicated builders, not yet a full pass. |
+| Real Angular and Telegram/MCP, decision accept/refuse, no insertion on cancel | Historical evidence retained; final live run pending. |
+| Security/privacy, exact final revision, evidence checksums and publication commands | Pending final review. |
+
+## Historical frozen-snapshot decision (before authorized resumption)
+
 # E-Bank — Academic release review / décision de livraison
 
 Date: 25 December 2026. Frozen validated application code 302340b5c7ceaf96e6b05dbc11bbc4ac4f1fc3d0; regression documentation dfa7cd6af8629d1a704bb2962bb7f9b257c60901. The release review adds documentation/evidence only. No application changes, push, merge or deployment.
