@@ -206,7 +206,7 @@ async function kafkaRecovery(browser){
  dock(['restart',scoped('notification-postgres'),consumer]);
  await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference),'notification after restart');
  ok(sql('notification-postgres','ebank_notification',fingerprint)===hash,'Notification fingerprint changed');
- report('Notification DB and service restarted, fingerprint unchanged');
+ await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference})); await screenshot(amal.page,'final-06-notification-persisted'); report('Notification DB and service restarted, fingerprint unchanged');
 }
 async function telegramEvents(browser){
  stage='real Telegram event and notification';
