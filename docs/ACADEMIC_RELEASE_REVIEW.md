@@ -1,0 +1,82 @@
+# E-Bank — Academic release review / décision de livraison
+
+Date: 25 December 2026. Frozen validated application code 302340b5c7ceaf96e6b05dbc11bbc4ac4f1fc3d0; regression documentation dfa7cd6af8629d1a704bb2962bb7f9b257c60901. The release review adds documentation/evidence only. No application changes, push, merge or deployment.
+
+## Decision: NO-GO as complete academic submission
+
+The existing implemented credit workflow is verified and suitable for demonstrating that portion of the project. The full academic assignment is **not complete**, because mandatory Kafka and notifications functions are absent. A successful clean source build cannot eliminate this functional blocker.
+
+Primary source: Pr. Mohamed YOUSSFI, *Projet E-Bank — Travail complémentaire en groupe*, 3-page PDF attached to [Projet E-Bank – Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details), posted 9 December, checked directly 25 December. Deadline displayed: **27 December 2026, 23:59**. Classroom displayed Assigned; GitHub link attached, not handed in. No submission action taken.
+
+## Mapping official requirements to verified evidence
+
+| Official requirement | Status / evidence |
+|---|---|
+| Spring Boot credit microservice and own DB, existing Gateway | PASS: credit-service, PostgreSQL, routed Angular APIs. |
+| Unique reference, PENDING, accept/refuse reason, final decision persists | PASS: actual browser and API tests; exact database-row fingerprint after restart. |
+| Authenticated Angular amount/duration/confirmation/reference | PASS: real Keycloak PKCE S256, actual Angular requests. |
+| Genuine Telegram association from authenticated Angular account; amount, duration, recap, explicit confirmation, MCP call, returned reference | PASS: actual isolated Telegram 4321 MAD / 9 months, matching real reference in MCP/Angular and later Telegram status. |
+| Same verified user identity and common Angular history; no request before Telegram confirmation | PASS: live common record and pre-confirmation database count zero; repeated Confirm rejected. Historical actual cancellation plus unchanged Python regression; fresh major cancellation not repeated. |
+| Advisor counts pending/accepted/refused, average decision time, period filter for both channels | PASS: actual Angular dashboard, 4 Angular / 1 Telegram QA requests. |
+| Kafka creation after DB commit, Angular and Telegram, Kafka key = credit reference | **FAIL: absent**. No broker, topic, Java Kafka producer or outbox implementation in frozen source. |
+| Kafka event on advisor decision after DB persistence, reference as key, unique event ID | **FAIL: absent**. |
+| Separate notifications microservice consuming decision events, persisting client-visible notifications in Angular | **FAIL: absent**. No consumer, notification DB, owner-scoped API, UI view or Compose service. |
+| Idempotent notification processing for duplicate event | **FAIL: absent**. Credit submission idempotency does not satisfy notification event replay. |
+| Keycloak OIDC, OAuth2/Spring Security; client sees own requests; advisor roles | PASS: real PKCE; live 401/403/404, denied other client and customer advisor endpoint. |
+| One extension of choice | PASS: Telegram status extension; actual get_credit_request_status and /status confirmed after advisor refusal. |
+| Mandatory demo: same client Angular + Telegram, shared advisor view, process Telegram, update counters and client status, reject cross-client access | PASS: live major QA, 19 screenshots and actual Telegram proof. |
+| Mandatory demo: interrupted Telegram before confirm creates none | PASS for pre-confirmation no insertion in 302340b; prior actual cancellation in original demo, unchanged bot test coverage; repeat cancellation in final demo. |
+| Mandatory demo: stop notification consumer before decision, restart/recover notification, replay identical event no duplicate | **FAIL: cannot execute because Kafka and notifications service absent**. |
+| Repository code/config plus README launch, Kafka config, demo accounts, screenshots, scenarios | PARTIAL: current source/config, README and screenshots present; missing real Kafka configuration/instructions and tested scenario. Remote feature still older. |
+| Architecture diagram covering both modes, Keycloak, MCP, Kafka exchanges | PARTIAL: verified current architecture includes Angular/Keycloak/MCP; Kafka exchanges currently only planned, not implemented. |
+
+## Verified existing scope
+
+- Previous hardened baseline: 0c1534e.
+- Major integrated QA tested 302340b: 10 services, all 9 configured healthchecks; real browser baseline, extended authorization, lost response/idempotency recovery, actual Telegram through MCP, exact five-row PostgreSQL fingerprint after restart. Original ten-service runtime restored, original two credit rows fingerprint unchanged, original real Telegram status restored.
+- Java source-level 21/21 tests including separate disposable PostgreSQL/Flyway; frontend 10/10, npm ci/typecheck/build pass, Python 9/9 previously verified on Linux. OSV 0 of 229 resolved runtime Maven versions, full/runtime npm 0; this does not certify OS/container or production security.
+- 19 reviewed screenshots organized in screenshots/major-302340b with explicit SHA-256 list; all hashes equal previously captured major QA. See docs/MAJOR_LIVE_REGRESSION.md, docs/JAVA_MAJOR_MIGRATION.md, docs/MAJOR_UPGRADE_STATUS.md and VERIFICATION.md. No real credentials, private manifests, database dumps or unrelated chat screenshots in evidence.
+
+## Safe preparation and publication commands — NOT AUTHORIZED TO RUN
+
+The user instructed no pushes or merges. NO-GO remains binding until missing Kafka block is implemented, tested and reviewed with the owner's explicit decision to unfreeze. Commands below are for a future approved release only; **do not publish the current incomplete snapshot as final**.
+
+Read-only remote query 25 Dec returned feature/ebank-credit-integration at 28d520fc3f7d4894fec06404666066e9edc2b742 and main at 93e4c3cad9339252a0fedab572d8c19213a0bd1c. Current feature is ancestor of dfa7cd6; remote may change, so recheck at publication. The existing origin URL redirects correctly to the canonical Ebank-ms-app repository.
+
+PowerShell, only once the candidate passes all gates:
+
+    Set-Location 'D:\E-Bank-Major-Upgrade-20261225'
+    git status --short --branch
+    git fetch origin
+    git merge-base --is-ancestor origin/feature/ebank-credit-integration HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Feature has diverged; review changes, never force-push.' }
+    git diff --check origin/feature/ebank-credit-integration...HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Diff checks failed.' }
+    git log --oneline origin/feature/ebank-credit-integration..HEAD
+    # After all approval and final checks (NOT NOW):
+    git push origin HEAD:refs/heads/feature/ebank-credit-integration
+
+Preferred merge by a reviewed pull request, not direct main mutation:
+
+    gh pr create --repo wijdane-ARB/Ebank-ms-app --base main --head feature/ebank-credit-integration --title "E-Bank academic final release" --body "Validated release and supporting documentation; see repository verification."
+    gh pr checks --repo wijdane-ARB/Ebank-ms-app <PR_NUMBER> --watch
+    # Only after review and green required tests:
+    gh pr merge --repo wijdane-ARB/Ebank-ms-app <PR_NUMBER> --merge
+
+If Git-only integration is explicitly required instead, use a new, separate clean merge review:
+
+    git fetch origin
+    git worktree add -b review/academic-main-merge 'D:\E-Bank-Academic-Merge-Review' origin/main
+    Set-Location 'D:\E-Bank-Academic-Merge-Review'
+    git merge --no-ff origin/feature/ebank-credit-integration
+    # Resolve conflicts transparently, run required tests and inspect status/diff.
+    # After approved verification only:
+    git push origin HEAD:refs/heads/main
+
+Never force-push, never merge into the original local checkout, and never use the review commands against uncommitted original files.
+
+## Required work if the freeze is explicitly lifted
+
+Implement only the missing mandatory path, preserving the validated existing version: transactional outbox or equivalent reliably emitted creation/decision events after database commit; Kafka event ID and reference key; separate durable notification consumer with event-ID uniqueness, client-owner authorization and Angular display; Compose broker and consumer DB; record and verify consumer-stop/decision/restart/replay, plus updated architecture and README. Re-run source build, baseline regression, security checks and professor's exact demo. Until then, retain current as a validated partial academic demo.
+
+Production readiness remains a separate NO-GO: real TLS and identity provisioning, credentials lifecycle, operating system/container scanning, monitoring, backup/recovery and operational security work remain.

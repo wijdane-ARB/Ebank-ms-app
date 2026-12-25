@@ -2,11 +2,17 @@
 
 Le lancement académique historique à dix services reste inchangé : aucune base,
 aucun secret et aucun conteneur existant ne doivent être réinitialisés.
-Les nouveaux fichiers sont des options de **configuration**, et non une preuve
-d'exploitation ni une certification de sécurité bancaire. Les seules validations
-automatisées des nouveaux profils sont le rendu de Compose avec valeurs fictives ;
-le fonctionnement réel (OIDC, routage segmenté et migrations) doit encore être
-vérifié sur une pile jetable.
+Les overlays sont des options de configuration, pas une certification.
+Les quatre variantes Compose ont été validées avec valeurs fictives.
+La régression majeure `302340b` a ensuite vérifié la pile renforcée
+isolée à dix services, OIDC, routage, Telegram/MCP et persistance ;
+voir [rapport de régression majeure](docs/MAJOR_LIVE_REGRESSION.md).
+Elle a utilisé des images runtime issues de JAR/dist contrôlés, pas un
+build multi-stage complet ni un déploiement de production.
+
+**Limite académique :** aucun broker Kafka, producteur d'événements, service
+Notifications ou affichage de notifications Angular n'est implémenté.
+Le scénario de reprise/rejeu obligatoire reste non exécuté.
 
 ## Démarrage local renforcé (optionnel, dix services)
 
@@ -120,6 +126,15 @@ d'architecture et de données : pas de déploiement présumé, et pas de migrati
 sans revue/autorisation explicite.
 
 
+**Mise à jour dépendances majeures :** Spring Boot 4.1.4 / Cloud 2025.1.6,
+229 coordonnées Maven résolues sans correspondance OSV lors du contrôle,
+npm complet et production sans alerte ; les 29 dépendances Python contraintes
+plus pip avaient précédemment zéro correspondance OSV. Les avis
+Spring 3.5/Angular 20 qui subsistent dans ce document concernent la branche
+fallback précédente. Ces audits ponctuels ne couvrent ni les images, ni
+l'OS, ni tous les composants Keycloak, et ne prouvent pas une absence de
+vulnérabilités.
+
 ## Politique des dépendances et restauration
 
 La CI vérifie automatiquement le niveau high/critical des dépendances npm
@@ -159,9 +174,9 @@ historique ni utiliser `down -v`, ni réutiliser le nom de projet
 `ebank-lab` avec les overlays de revue.
 
 
-### Avis résiduels à réexaminer avant mise en production
+### Avis résiduels historiques de la branche Spring 3.5 (pas ceux du candidat majeur)
 
-Le scan ponctuel OSV des versions candidates (pas une certification continue)
+Le scan ponctuel OSV de la branche de durcissement antérieure (pas une certification continue)
 a relevé notamment les avis ci-dessous, sans correctif compatible identifié
 dans la ligne concernée : Eureka legacy / commons-configuration
 [GHSA-pvp8-3xj6-8c6x](https://github.com/advisories/GHSA-pvp8-3xj6-8c6x)

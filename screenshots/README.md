@@ -29,3 +29,15 @@ L'état Docker et les vérifications de persistance sont consignés dans
 [VERIFICATION.md](../VERIFICATION.md), séparément des captures natives.
 Ne pas publier des conversations privées, tokens, liens d'association
 ou autres identifiants réels.
+
+## Régression intégrée majeure (302340b, 25 décembre 2026)
+
+[Les 19 captures majeures](major-302340b/) (12 navigateur + 7 régressions
+et Telegram), [rapport et inventaire SHA-256](../docs/MAJOR_LIVE_REGRESSION.md),
+sont distinctes des 16 historiques et de la capture d'annulation réelle
+historique ci-dessus. Le rapport documente le vrai dépôt Telegram/MCP,
+la décision, le retour d'état et la persistance.
+
+**Aucune capture Kafka/Notifications :** le broker, le producteur et
+le consommateur exigés par l'énoncé officiel n'existent pas ; ne pas
+assimiler les preuves Angular/Telegram et MCP à des preuves Kafka.

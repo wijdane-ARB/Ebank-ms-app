@@ -5,12 +5,26 @@ Cette extension conserve le dépôt et les services d’origine. Elle relie deux
 soumission, **le portail Angular et Telegram**, à une seule base de décisions de crédit.
 Tout est limité à une démonstration locale avec des identités fictives.
 
+**ÉTAT DE LIVRAISON ACADÉMIQUE : INCOMPLET (NO-GO).** Le
+[PDF officiel, Projet E-Bank – Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details)
+du Pr. Mohamed YOUSSFI (échéance affichée : **27 décembre 2026, 23 h 59**)
+impose Kafka et un service de notifications en plus du parcours Angular /
+Telegram via MCP. La pile gelée ne contient ni Kafka, ni producteur
+d'événements de crédit, ni consommateur Notifications, ni affichage des
+notifications dans Angular. Le test obligatoire de reprise/rejeu est absent.
+Aucun résultat Kafka n'est revendiqué. Le parcours crédit seul a passé la
+régression intégrée, mais le travail ne satisfait pas encore l'énoncé complet.
+Le rendu final n'est pas effectué.
+
 ## Architecture et technologies
 
-**Java 21 · Spring Boot 3.5.16 / Spring Cloud 2025.0.3 · Eureka · Gateway WebFlux ·
-Spring Security · JPA · H2 · PostgreSQL · Angular 20 · Keycloak 26.8.2 · Docker Compose.**
-La [release historique Spring Cloud](https://spring.io/blog/2025/12/17/spring-cloud-2025-0-1-aka-northfields-has-been-released/)
-documente la compatibilité de cette famille Boot/Cloud ; cette revue actualise les versions correctives. Le MCP utilise le SDK officiel Python, pas un
+**Architecture réellement exécutée : Java 21 · Spring Boot 4.1.4 /
+Spring Cloud 2025.1.6 · Eureka · Gateway WebFlux · Spring Security · JPA ·
+H2 · PostgreSQL 17.9 · Angular 22.3.4 (CLI/build 22.3.2, TypeScript 6.0.3) ·
+Keycloak 26.8.2 · Docker Compose.** Node.js 22.24.0 et Python 3.12.
+Voir [migration Java](docs/JAVA_MAJOR_MIGRATION.md) et
+[migration Angular](docs/MAJOR_UPGRADE_STATUS.md). Le MCP utilise le SDK
+officiel Python, pas un
 endpoint REST rebaptisé ni un LLM chargé d’autoriser une opération.
 
 ```mermaid
@@ -38,6 +52,35 @@ flowchart LR
 | `credit-service` | Autorité métier unique : association, création, consultation, décision et calcul des indicateurs. |
 | `mcp-server` / `telegram-bot` | Outils MCP authentifiés et conversations françaises ; aucun accès direct du bot à la base et aucune soumission hors MCP. |
 | `ebank-angular` | Portail client, formulaire, confirmation, historique, liaison Telegram et espace conseiller. |
+
+## État des exigences de l'énoncé complet
+
+| Exigence | État du candidat gelé |
+| --- | --- |
+| Service crédit Spring Boot, base dédiée, Gateway, référence et état initial | Vérifié |
+| Dépôt Angular et Telegram réel via MCP, identité vérifiée, confirmation | Vérifié |
+| Historique commun, acceptation/refus motivés, persistance | Vérifié |
+| Indicateurs conseiller, délai moyen, filtre de dépôt | Vérifié |
+| Annulation Telegram avant confirmation | Preuve historique réelle + tests du bot ; non répétée en conversation réelle dans la régression majeure |
+| Publication des créations et décisions après persistance, clé Kafka = référence, ID d'événement unique | **Non implémenté** |
+| Microservice Notifications, consommation de décisions, stockage et affichage Angular idempotents | **Non implémenté** |
+| Arrêter consommateur avant décision, redémarrer, réception, rejouer événement sans doublon | **Non exécuté** |
+| Extension choisie : état du crédit dans Telegram | Vérifié en conversation réelle |
+| Configuration/documentation/scénario et architecture Kafka | **Manquants** |
+| Rendu Classroom | Non finalisé |
+
+**Architecture cible (plan uniquement, non implémentée).** Après
+persistance d'une création (Angular ou Telegram) ou d'une décision, le
+microservice Crédits devra publier un événement Kafka avec la référence
+comme clé et un ID d'événement unique. Un microservice Notifications
+distinct devra consommer les décisions, enregistrer une notification
+visible dans Angular par son propriétaire et rester idempotent au rejeu.
+La démonstration devra arrêter le consommateur avant une décision, le
+redémarrer pour recevoir la notification, puis rejouer le même événement
+et prouver l'absence de doublon. Le diagramme existant ci-dessus représente
+uniquement les services actuellement implémentés ; il ne comporte pas
+Kafka ni Notifications. Aucun topic, configuration ou test n'est prétendu
+existant. Un tel ajout serait un développement futur, hors gel actuel.
 
 ## Séquences de soumission
 
@@ -160,39 +203,90 @@ récentes au maximum.
   Les routes internes ne sont pas documentées publiquement et ne passent pas par le Gateway.
 - Les ports exposés par Compose écoutent exclusivement sur `127.0.0.1`.
 
-## Installer et démarrer
+## Installer et démarrer (architecture actuelle uniquement)
 
-Dans PowerShell, avec Docker Desktop en mode Linux, dans un nouveau dossier :
+La copie source doit correspondre au candidat testé
+`302340b5c7ceaf96e6b05dbc11bbc4ac4f1fc3d0`, lignes de code inchangées dans
+le commit de documentation `dfa7cd6af8629d1a704bb2962bb7f9b257c60901`.
+Ne pas utiliser l'ancienne branche publique `feature/ebank-credit-integration`
+comme équivalent de la révision testée. Depuis le dossier de la copie source
+revue, Docker Desktop Linux et Compose >= 2.24.4 :
+
+Pour garantir un contexte Docker propre, partir d'une copie issue de Git
+plutôt que d'un dossier local contenant des fichiers ignorés. Depuis la
+branche de revue locale auditée (sans push), exporter les fichiers suivis :
 
 ```powershell
-git clone https://github.com/wijdane-ARB/Ebank-ms-app.git
-cd Ebank-ms-app
-git switch feature/ebank-credit-integration
-Copy-Item .env.example .env
-notepad .env
-docker compose config --quiet
-docker compose up --build -d --wait
-docker compose ps
+$archive = Join-Path $env:TEMP 'ebank-academic-source.zip'
+$source = 'D:\E-Bank-Academic-Source'
+if ((Test-Path $source) -or (Test-Path $archive)) { throw 'Choisir un chemin de copie neuf.' }
+git archive --format=zip "--output=$archive" HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Export Git a échoué.' }
+Expand-Archive -LiteralPath $archive -DestinationPath $source
+Set-Location $source
 ```
 
-Choisir des mots de passe locaux différents et trois valeurs aléatoires distinctes
-pour `EBANK_BOT_KEY`, `EBANK_MCP_KEY` et `MCP_BOT_SECRET` (32 caractères
-minimum chacune). Par exemple, en PowerShell 7, exécuter séparément pour chaque
-valeur : `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
-Ne pas partager le fichier `.env`. Les comptes de démonstration sont
-`amal`, `samir`, `conseiller` et `gestionnaire` avec les mots de passe choisis.
-Keycloak n’écrase pas un realm déjà importé : modifier les mots de passe dans sa
-console si tu changes les valeurs après le premier lancement. `docker compose down`
-conserve les volumes ; ne pas utiliser `-v` si l’on souhaite relire les décisions.
-En cas de changement de port, adapter également les URL publiques correspondantes
-dans `.env` (origine Angular et émetteur Keycloak).
+Cette copie ne contient ni .env privée, ni node_modules, ni target/dist
+locaux, ni les captures QA ignorées. Les captures approuvées versionnées
+dans screenshots/major-302340b restent incluses.
+
+
+```powershell
+Copy-Item .env.example .env.academic
+notepad .env.academic
+```
+
+Renseigner des mots de passe fictifs distincts pour admin, amal, samir,
+conseiller et gestionnaire, pour PostgreSQL, et trois clés internes distinctes
+d'au moins 32 caractères (`EBANK_BOT_KEY`, `EBANK_MCP_KEY`, `MCP_BOT_SECRET`).
+Générer séparément chaque clé en PowerShell 7 via
+`[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.
+Ce fichier reste privé et ne reprend aucune valeur de la pile active.
+Choisir des ports libres ; par exemple :
+
+```dotenv
+EBANK_WEB_PORT=14300
+EBANK_FRONTEND_ORIGIN=http://localhost:14300
+EBANK_KEYCLOAK_PORT=28090
+EBANK_KEYCLOAK_URL=http://localhost:28090
+TELEGRAM_BOT_TOKEN=
+EBANK_TELEGRAM_BOT_USERNAME=
+```
+
+```powershell
+docker compose -p ebank-academic --env-file .env.academic -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml config --quiet
+# Après vérification des ressources et autorisation de lancement seulement :
+docker compose -p ebank-academic --env-file .env.academic -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml up --build -d --wait
+docker compose -p ebank-academic --env-file .env.academic -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml ps
+```
+
+Ouvrir http://localhost:14300/ ou http://localhost:28090/admin/.
+Le profil renforcé ne publie ni Eureka, ni Gateway, ni Swagger, ni SQL,
+ni MCP. Les volumes sont isolés par projet ; QA force le token Telegram vide.
+Le rendu Compose a été vérifié avec des paramètres fictifs. La régression
+intégrale a utilisé des images runtime issues des JAR/dist vérifiés, pas un
+nouveau build multi-stage complet. La commande ci-dessus est donc une
+procédure de reproduction proposée, non une exécution fraîche déjà observée.
+Ne pas partager de volumes/identifiants de la pile active, ne pas utiliser
+`down -v`. Le profil QA requiert environ 5,5 Gio de plafonds cumulés,
+hors Docker/WSL et compilation. Aucun Kafka n'est démarré.
 
 ### Activer et vérifier Telegram / MCP
 
 1. Créer son propre bot via le BotFather officiel ; garder son token uniquement
    dans `.env` (`TELEGRAM_BOT_TOKEN`) et renseigner son nom sans `@`
    dans `EBANK_TELEGRAM_BOT_USERNAME`.
-2. Appliquer la configuration : `docker compose up -d credit-service telegram-bot`.
+2. Pour le Telegram réel, le profil QA précédent force le token vide.
+   Utiliser un autre projet neuf, un fichier privé `.env.academic-telegram`,
+   des ports libres distincts, des volumes distincts et un bot dédié.
+   Le démarrage réel nécessite une autorisation ; jamais deux pollers
+   pour le même token. Ne pas modifier la pile active.
+
+   ```powershell
+   docker compose -p ebank-academic-telegram --env-file .env.academic-telegram -f docker-compose.yml -f compose.hardening.yml config --quiet
+   # Après approbation uniquement :
+   docker compose -p ebank-academic-telegram --env-file .env.academic-telegram -f docker-compose.yml -f compose.hardening.yml up --build -d --wait
+   ```
    Un seul processus doit faire le long polling pour ce token. Sans token, le
    service est volontairement inactif ; aucun message n’est envoyé.
 3. Le client MCP du bot découvre et appelle trois outils :
@@ -200,17 +294,24 @@ dans `.env` (origine Angular et émetteur Keycloak).
    Le chemin interne est `http://mcp-server:8062/mcp` avec
    `Authorization: Bearer …`. Les clés Bot→Crédit, Bot→MCP et MCP→Crédit sont
    distinctes. MCP n’a aucun port publié.
-4. Depuis le conteneur : `docker compose exec -T mcp-server python inspect_tools.py`
+4. Depuis le conteneur : `docker compose -p ebank-academic-telegram --env-file .env.academic-telegram -f docker-compose.yml -f compose.hardening.yml exec -T mcp-server python inspect_tools.py`
    pour découvrir les outils. Voir [MCP](mcp-server/README.md) et
    [Telegram](telegram-bot/README.md) pour les vérifications détaillées.
 
 ## Tests, captures et limites
 
-Voir [VERIFICATION.md](VERIFICATION.md) pour les résultats observés et
-[screenshots/](screenshots/) pour les preuves disponibles. Les captures historiques proviennent du navigateur réel sur pile native, avec simulation de Telegram via MCP. La vérification Docker/Telegram réel du laboratoire du 25 décembre 2026 est documentée séparément dans VERIFICATION.md. Elle ne démontre pas l’exécution de cette nouvelle branche de revue. Tests automatisés :
-compilation Maven par module, Angular, règles métier et isolation client, puis
-tests Python du bot/MCP. Ne pas confondre un vrai appel MCP ou une simulation de
-mise à jour Telegram avec une conversation exécutée via le réseau Telegram.
+Voir [VERIFICATION.md](VERIFICATION.md) et
+[régression intégrée majeure](docs/MAJOR_LIVE_REGRESSION.md).
+Tests rapportés : 21 Java (dont PostgreSQL/Flyway jetable), 10 frontend,
+9 Python précédemment validés. La pile majeure à 10 services (9 healthchecks
+déclarés) a passé l'authentification, Angular, Telegram réel/MCP, idempotence,
+décisions et persistance. Aucun test Kafka/Notifications n'a été exécuté.
+
+Les illustrations ci-dessous sont des captures historiques natives.
+Les [19 captures majeures](screenshots/major-302340b/) (12 navigateur
+et 7 régressions/Telegram) sont séparées, contrôlées avec SHA-256 dans
+le rapport majeur. Voir [index des preuves](screenshots/README.md).
+Ces éléments ne montrent pas le volet Kafka absent.
 
 ![Accueil de l’application de démonstration](screenshots/angular-01-accueil.png)
 
@@ -229,6 +330,8 @@ canal Telegram a été testé en ligne ou uniquement en laboratoire.
 
 ## Conclusion
 
+**Le travail académique ne satisfait pas encore l'énoncé complet : Kafka, Notifications et leur scénario obligatoire restent absents.**
+
 L’intérêt du projet est de faire respecter la même décision métier, avec la même
 identité et la même trace, quel que soit le canal. Ce laboratoire ne constitue pas
 un service bancaire exploitable en production : TLS, gestion de secrets dédiée,
@@ -238,7 +341,7 @@ exploitation et conformité devraient faire l’objet d’une conception distinc
 ## Reproductibilité et CI (revue locale, non publiée)
 
 La CI proposée dans [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-compile et teste les cinq modules Java 21, installe les dépendances Python
+compile et teste les cinq modules Java 21, vérifie la migration PostgreSQL jetable, installe les dépendances Python
 3.12 contraintes et teste Bot/MCP avec identités fictives, vérifie TypeScript,
 les régressions de session et de nouvelle tentative, puis compile Angular.
 Elle vérifie également les quatre variantes Compose avec des valeurs
@@ -250,7 +353,7 @@ identités fictives ; ils peuvent créer/modifier des données de démonstration
 Ne pas les lancer contre la pile active sans validation. Les preuves de la
 pile historique restent distinctes des résultats de cette revue.
 
-Les secrets sont privés : `.env`, `.env.hardened`, `.env.production`,
+Les secrets sont privés : `.env`, `.env.academic`, `.env.academic-telegram`, `.env.hardened`, `.env.production`,
 tokens, mots de passe et captures générées ne doivent jamais être versionnés.
 La configuration de production est un candidat de revue et non une solution
 bancaire certifiée. Elle requiert TLS, provisionnement sécurisé d'identités,

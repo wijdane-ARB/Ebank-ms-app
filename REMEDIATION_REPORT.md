@@ -1,5 +1,18 @@
 # E-Bank — local remediation report (25 December 2026)
 
+**Historical fallback report only.** These findings and pending deployment
+tests concern Spring Boot 3.5 / Angular 20 before the separate major upgrade.
+Do not interpret this table as current dependency or runtime evidence.
+See [major live regression](docs/MAJOR_LIVE_REGRESSION.md),
+[major Java migration](docs/JAVA_MAJOR_MIGRATION.md) and
+[major upgrade status](docs/MAJOR_UPGRADE_STATUS.md).
+
+The complete official academic assignment also requires Kafka creation and
+decision events, a separate notification microservice and Angular display,
+and a consumer-stop/restart/replay test with idempotency. None of these is
+implemented or tested in the fallback or major candidate. The academic
+release remains NO-GO.
+
 ## Scope and preservation
 
 Separate worktree: `review/security-hardening`, based on `28d520f`, with the owner's existing uncommitted UI and Telegram corrections copied into the review. The original E-Bank checkout, running containers, PostgreSQL volumes and existing demo accounts were not replaced. No GitHub push or merge. Private .env was not copied.
@@ -40,9 +53,9 @@ Separate worktree: `review/security-hardening`, based on `28d520f`, with the own
 
 See DEPLOYMENT_HARDENING.md, SECURITY.md, the existing VERIFICATION.md, and module-specific tests for reproduction details.
 
-### Local prebuilt QA images
+### Historical fallback-only prebuilt QA images (not present in major snapshot)
 
-All eight reviewed application images (five Java, Angular, MCP, Telegram) were built locally under distinct review tags. They do not replace the running demo. The dedicated `compose.review-images.yml` selects these images without rebuilding. A separate ignored .env.qa was created with random fictional credentials, distinct ports, and no real Telegram token.
+All eight reviewed application images (five Java, Angular, MCP, Telegram) were built locally under distinct review tags. They do not replace the running demo. The historical fallback-only `compose.review-images.yml` selected these images without rebuilding. This overlay is intentionally absent from the major snapshot; do not use older images to represent the major candidate. A separate ignored .env.qa was created with random fictional credentials, distinct ports, and no real Telegram token.
 
     docker compose -p ebank-remediation-qa --env-file .env.qa -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml -f compose.review-images.yml config --quiet
 

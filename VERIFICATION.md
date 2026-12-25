@@ -3,6 +3,25 @@
 Ce fichier distingue les tests exécutés des étapes qui nécessitent encore un
 environnement ou des identifiants. Les données sont fictives.
 
+**Statut actuel :** régression intégrée majeure `302340b` PASS pour les
+fonctionnalités existantes, dont Docker et Telegram réel/MCP ;
+[rapport majeur](docs/MAJOR_LIVE_REGRESSION.md).
+La première table et les sections initiales ci-dessous sont **historiques**,
+pas le bilan des versions actuelles.
+
+**ÉTAT DE LIVRAISON ACADÉMIQUE : INCOMPLET (NO-GO).** Le
+[PDF officiel, Projet E-Bank – Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details)
+du Pr. Mohamed YOUSSFI (échéance affichée : **27 décembre 2026, 23 h 59**)
+impose Kafka et un service de notifications en plus du parcours Angular /
+Telegram via MCP. La pile gelée ne contient ni Kafka, ni producteur
+d'événements de crédit, ni consommateur Notifications, ni affichage des
+notifications dans Angular. Le test obligatoire de reprise/rejeu est absent.
+Aucun résultat Kafka n'est revendiqué. Le parcours crédit seul a passé la
+régression intégrée, mais le travail ne satisfait pas encore l'énoncé complet.
+Le rendu final n'est pas effectué.
+
+## Vérifications historiques (versions d'origine)
+
 | Contrôle | Résultat |
 | --- | --- |
 | Maven / Java 21 | 13 tests réussis : 3 Client, 2 Comptes, 1 Eureka, 1 Gateway et 6 Crédit. Les cinq modules ont produit leurs JAR exécutables. |
@@ -14,18 +33,22 @@ environnement ou des identifiants. Les données sont fictives.
 | Telegram public | Non exécuté : aucun token de bot réel fourni. |
 | Docker Desktop | Compose v2.40.3 : configuration validée, 10 services résolus. Docker Desktop 29.9.3 sous Windows : configuration validée et premier build lancé. Dernier contrôle : téléchargement d’images en cours, aucun des 10 conteneurs E-Bank encore observé en marche. Aucun résultat Docker n’est déduit de la pile native. |
 
-## Commandes de vérification
+## Commandes de vérification (dépendances gelées)
 
 ```sh
 for module in dicovery-sevice Customer-Service ebank-service gateway-service credit-service; do
   bash mvnw -f "$module/pom.xml" verify || exit 1
 done
+# Node.js 22.24.0 ; Java 21.
 npm --prefix ebank-angular ci
 npm --prefix ebank-angular run typecheck
 npm --prefix ebank-angular run build
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install -r mcp-server/requirements.txt -r telegram-bot/requirements.txt
+# Python 3.12.
+python -m pip install --upgrade pip==26.3.1
+python -m pip install -c mcp-server/constraints-linux-py312.txt -r mcp-server/requirements.txt -r telegram-bot/requirements.txt
+python -m pip check
 python -m unittest discover -s telegram-bot -v
 ```
 
@@ -82,3 +105,5 @@ Dans Telegram Web authentifié, la commande `/status` a retourné les deux dossi
 ## Final major-upgrade integrated regression (25 December 2026)
 
 Tested commit 302340b in separate ebank-major-qa. All ten services running, nine configured healthy; baseline and extended real browser tests passed; real Telegram/MCP submission, repeat-confirm rejection, advisor refusal and Telegram status verified; five QA credit rows unchanged after PostgreSQL/credit restart. Original runtime restored: exact original credit-row fingerprint unchanged and real original Telegram status operational. See docs/MAJOR_LIVE_REGRESSION.md for comparison, logs, screenshots and limits. No GitHub push, merge or deployment over original.
+
+Ce PASS ne couvre pas Kafka/Notifications ni leur scénario de reprise/rejeu obligatoire.
