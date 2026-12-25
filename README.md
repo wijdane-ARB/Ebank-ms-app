@@ -5,7 +5,7 @@ Cette extension conserve le dépôt et les services d’origine. Elle relie deux
 soumission, **le portail Angular et Telegram**, à une seule base de décisions de crédit.
 Tout est limité à une démonstration locale avec des identités fictives.
 
-**ÉTAT DE LIVRAISON : validation finale en cours (NO-GO tant que les tests obligatoires ne sont pas validés).**
+**ÉTAT DE LIVRAISON ACADÉMIQUE : GO, validé localement le 25 décembre 2026. Aucun push ni merge effectué. Production : NO-GO.**
 
 Le [PDF officiel, Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details) de Pr. Mohamed YOUSSFI (échéance : **27 décembre 2026, 23 h 59**) impose Kafka et un service Notifications en plus du parcours Angular / Telegram via MCP. Le candidat final ajoute ces composants au parcours historique validé en 302340b. Voir [la revue académique](docs/ACADEMIC_RELEASE_REVIEW.md). Aucun rendu ni publication effectué.
 
@@ -87,7 +87,7 @@ sequenceDiagram
 
 Kafka est sur un réseau interne sans port publié, et la DB Notifications est séparée. En production, TLS/SASL/ACL, haute disponibilité, supervision et rétention de l'outbox restent nécessaires. Le contournement JVM officiel pour CVE-2026-114938 (`-XX:-UseBASE64Intrinsics`) est appliqué, sans prétendre certifier l'image.
 
-Les 19 captures historiques de 302340b sont conservées. La matrice et les preuves nouvelles sont suivies dans [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Le scénario arrêt du consommateur/reprise/rejeu doit être démontré sur le candidat final.
+Les 19 captures historiques de 302340b sont conservées. La matrice et les preuves nouvelles sont suivies dans [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Le scénario arrêt du consommateur, reprise et rejeu a été exécuté avec succès : une seule notification persistante après rejeu exact.
 
 ## Séquences de soumission
 
@@ -266,7 +266,7 @@ docker compose -p ebank-academic --env-file .env.academic -f docker-compose.yml 
 Ouvrir http://localhost:14300/ ou http://localhost:28090/admin/.
 Le profil renforcé ne publie ni Eureka, ni Gateway, ni Swagger, ni SQL,
 ni MCP. Les volumes sont isolés par projet ; QA force le token Telegram vide.
-La plateforme utilise 13 services permanents et un conteneur kafka-init qui doit terminer avec le code 0. Le topic est créé explicitement ; Kafka et les bases ne sont pas exposés à l'hôte. Les plafonds QA totalisent environ 7,625 Gio (7,875 Gio pendant l'init), hors Docker/WSL et compilation. Ne pas utiliser de volumes partagés, de nettoyage global ni de down -v sur la pile originale. Voir la revue académique pour les builds réellement observés.
+La plateforme utilise 13 services permanents et un conteneur kafka-init qui doit terminer avec le code 0. Le topic est créé explicitement ; Kafka et les bases ne sont pas exposés à l'hôte. Les plafonds QA totalisent environ 7,625 Gio (7,875 Gio pendant l'init), hors Docker/WSL et compilation. Ne pas utiliser de volumes partagés, de nettoyage global ni de down -v sur la pile originale. Les neuf images ont été construites depuis les sources Git. En cas d’épuisement des pools Docker, vérifier les réseaux existants et les routes hôte puis adapter le fichier optionnel `compose.qa.ipam.example.yml` ; ne pas supprimer des réseaux/volumes existants. Ce fichier a été utilisé avec succès sur une pile QA isolée.
 
 ### Activer et vérifier Telegram / MCP
 
@@ -302,7 +302,7 @@ Voir [VERIFICATION.md](VERIFICATION.md) et
 Tests rapportés : 21 Java (dont PostgreSQL/Flyway jetable), 10 frontend,
 9 Python précédemment validés. La pile majeure à 10 services (9 healthchecks
 déclarés) a passé l'authentification, Angular, Telegram réel/MCP, idempotence,
-décisions et persistance. Ces résultats appartiennent au socle historique. Les nouvelles validations sont suivies séparément dans la revue académique.
+décisions et persistance. Ces résultats appartiennent au socle historique. Le candidat final a validé 42/42 tests ciblés Java/Angular, 7/7 tests Java inchangés et 9/9 Python, le build intégral, les 13 services, la reprise Kafka, le rejeu et la persistance.
 
 Les illustrations ci-dessous sont des captures historiques natives.
 Les [19 captures majeures](screenshots/major-302340b/) (12 navigateur
@@ -325,9 +325,27 @@ la création, puis la référence dans l’historique. Passer au Conseiller, fil
 la période et motiver une décision. Montrer la découverte MCP et préciser si le
 canal Telegram a été testé en ligne ou uniquement en laboratoire.
 
+### Scénario reproductible Kafka (uniquement pile QA fictive)
+
+`tests/kafka-recovery.cjs` exige un checkout Git validé, un projet Compose jetable préfixé `ebank-academic`, des volumes dédiés, les ports loopback et les trois mots de passe fictifs (variables de processus). Il arrête temporairement broker et consommateur, crée une demande fictive, vérifie la reprise, rejoue un événement identique et redémarre la DB Notifications. Ne jamais le lancer sur la pile active.
+
+```powershell
+$env:EBANK_QA_DEMO='true'
+$env:EBANK_QA_PROJECT='ebank-academic'
+$env:EBANK_QA_BASE='http://localhost:14300/'
+$env:EBANK_QA_KEYCLOAK='http://localhost:28090'
+$env:EBANK_QA_HEAD=(git rev-parse HEAD).Trim()
+# Configurer en privé EBANK_AMAL_PASSWORD, EBANK_SAMIR_PASSWORD,
+# EBANK_CONSEILLER_PASSWORD et EBANK_CHROMIUM (si nécessaire).
+# npm ci dans ebank-angular pour Playwright-core.
+node tests/kafka-recovery.cjs --kafka
+```
+
+Validation : 11 événements uniques (13 records Kafka avec 2 doublons identiques), 5 notifications durables, lag 0. Le mode `--telegram-events` vérifie le dossier fictif du test réel (5432 MAD sur 10 mois, refusé). La revue académique décrit la procédure Telegram, les résultats et la restauration.
+
 ## Conclusion
 
-**Le GO académique dépend des validations réelles de l'intégration Kafka/Notifications et du build complet.**
+**GO académique : 9/9 builds source, 13 services actifs, Kafka et Notifications validés en conditions réelles de reprise/rejeu.**
 
 L’intérêt du projet est de faire respecter la même décision métier, avec la même
 identité et la même trace, quel que soit le canal. Ce laboratoire ne constitue pas
@@ -356,4 +374,4 @@ La configuration de production est un candidat de revue et non une solution
 bancaire certifiée. Elle requiert TLS, provisionnement sécurisé d'identités,
 migrations contrôlées et validation d'exploitation (voir [DEPLOYMENT_HARDENING.md](DEPLOYMENT_HARDENING.md)).
 
-**Historique du build source du socle (avant reprise) : partiel.** Eureka a passé un véritable build multi-stage propre (Maven verify : 1/1). MCP et Telegram ont passé les builds source sans cache et le test isolé Python (9/9). Les quatre autres microservices Java et Angular n'ont pas été reconstruits intégralement depuis les Dockerfiles en raison de la réserve physique de D: (3,30 Gio disponibles). Le build complet ne doit pas être déclaré réussi. Voir [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Ce paragraphe décrit le précédent build du socle ; consulter la revue actuelle pour le nouveau candidat.
+**Historique du build source du socle (avant reprise) : partiel.** Eureka a passé un véritable build multi-stage propre (Maven verify : 1/1). MCP et Telegram ont passé les builds source sans cache et le test isolé Python (9/9). Les quatre autres microservices Java et Angular n'ont pas été reconstruits intégralement depuis les Dockerfiles en raison de la réserve physique de D: (3,30 Gio disponibles). Ce premier build historique n'était pas complet ; le nouveau candidat a ensuite passé 9/9 builds propres. Voir [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Ce paragraphe décrit le précédent build du socle ; consulter la revue actuelle pour le nouveau candidat.

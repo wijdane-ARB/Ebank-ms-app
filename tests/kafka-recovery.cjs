@@ -52,7 +52,17 @@ async function preflight() {
     const id=run('docker',['ps','--filter','label=com.docker.compose.project='+PROJECT,'--filter','label=com.docker.compose.service='+svc,'--format','{{.ID}}']);
     ok(id && !id.includes('\n'),'Expected one dedicated service '+svc);
     const mounts=JSON.parse(run('docker',['inspect','--format','{{json .Mounts}}',id]));
-    ok(mounts.length===1&&mounts[0].Type==='volume'&&mounts[0].Name.startsWith(PROJECT+'_'),'Unexpected shared volume for '+svc);
+    const owned=mounts.filter(m=>m.Type==='volume'&&m.Name.startsWith(PROJECT+'_'));
+    ok(owned.length===1,'Missing scoped durable volume for '+svc);
+    if(svc!=='kafka') ok(mounts.length===1,'Unexpected database mount');
+    else {
+      ok(owned[0].Destination==='/var/lib/kafka/data'&&owned[0].Name===PROJECT+'_kafka-data','Wrong Kafka durable volume');
+      const vendor=mounts.filter(m=>!m.Name.startsWith(PROJECT+'_'));
+      ok(vendor.length===2&&vendor.every(m=>m.Type==='volume'&&/^[0-9a-f]{64}$/.test(m.Name)&&['/etc/kafka/secrets','/mnt/shared/config'].includes(m.Destination)),'Unexpected Kafka image mounts');
+      const allIds=run('docker',['ps','-aq']).split(/\s+/).filter(Boolean);
+      const all=run('docker',['inspect','--format','{{json .Mounts}}',...allIds]).split(/\r?\n/).map(line=>({Mounts:JSON.parse(line)}));
+      for(const m of vendor)ok(all.filter(c=>c.Mounts?.some(v=>v.Name===m.Name)).length===1,'Kafka anonymous volume shared with another container');
+    }
   }
   report('exact candidate, isolated Compose project, loopback ports and QA issuer verified');
 }

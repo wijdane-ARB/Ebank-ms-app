@@ -1,19 +1,86 @@
 # Academic release review — final Kafka/notifications candidate
 
-**Current gate: NO-GO pending final source build and live recovery/replay.** Wijdane explicitly resumed implementation on 25 December; prior frozen release decision below is retained as historical evidence. The official three-page assignment was inspected directly on the same day. The deadline remains 27 December, 23:59. Scope: Kafka creation/decision outbox, durable notification consumer, secured Gateway/Angular feed; no unrelated feature work.
+**GO for the academic release (25 December 2026). No push, merge, deployment or Classroom submission performed/authorized. Production remains NO-GO.**
 
-The historical major commit 302340b, documentation 1c6ff49 and hardened fallback 0c1534e are preserved. Work is on local review/academic-kafka-notifications. Original 28d520f, its volumes and bot remain untouched. No push, merge or Classroom submission is authorized.
+Official source: Pr. Mohamed YOUSSFI, [Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details), all three pages directly reviewed on December 25. Deadline: December 27, 23:59. Runtime baseline 302340b, documentation freeze 1c6ff49 and fallback 0c1534e preserved. Tested candidate **47d9ea81e78bf30e5f71b0c665f7e7fb857df2e1**; QA-only harness isolation correction SHA-256 8C7739DA13EC8E37BFBCAA966E81743FC3CFA467520865A2238A2D1C1C6D56A0. All application source trees remained unchanged after the clean builds. Final documentation/evidence commit is the local branch HEAD.
 
-## Current gate checklist
+## Mandatory assignment compliance
 
-| Mandatory requirement | Evidence status |
+| Requirement | Final evidence |
 | --- | --- |
-| Original two-channel credit workflow, role isolation, dashboard and idempotency | Historically PASS on 302340b; integrated regression of final candidate pending. |
-| Creation and decision events, reference key, event UUID, after DB commit | Implementation added, focused source tests in progress; broker tests pending. |
-| Persistent client-scoped notifications and duplicate prevention | Implementation added; focused source tests in progress; consumer-stop/recovery/replay pending. |
-| Fresh source build of all nine application images | In progress in dedicated builders, not yet a full pass. |
-| Real Angular and Telegram/MCP, decision accept/refuse, no insertion on cancel | Historical evidence retained; final live run pending. |
-| Security/privacy, exact final revision, evidence checksums and publication commands | Pending final review. |
+| Spring Boot credit microservice, dedicated PostgreSQL, Gateway | PASS: fresh Flyway V1–V3, secured APIs and Angular. |
+| Unique reference, PENDING, decision and reason, shared history | PASS: real browser baseline and extended. |
+| Authenticated Angular amount/duration/confirmation, reference | PASS: PKCE S256, two browser-submitted fictional requests. |
+| Real Telegram/MCP, association, recap, confirmation, reference | PASS: actual bot, 5,432 MAD / 10 months, one pending record, same reference in Angular. |
+| Cancel before confirm, no new request | PASS: actual cancellation of 1,111 MAD / 5 months DB count zero; second recap count zero before confirm. |
+| Advisor dashboard counts, period, mean processing time, both channels | PASS: real baseline dashboard and both-channel review, accept/refuse with obligatory reason. |
+| Kafka creation and decision after commit, both channels, reference key, unique eventId | PASS: V3 atomic outbox, rollback tests, broker outage and recovery; 11 unique outbox events reconciled to all broker records. |
+| Separate persistent notification service and secured Angular notifications | PASS: Flyway V1, Eureka/Gateway, visible client feed, decisions only. |
+| Stop consumer before decision; restart and recover notification | PASS: zero rows while stopped, durable decision event, one notification after restart. |
+| Replay identical event without duplicate notification | PASS: exact replay on broker, group lag zero, one DB/API/UI row. |
+| Keycloak, customer and advisor role and ownership | PASS: anon 401, advisor notifications 403, cross-owner credit 404, second client notification absent. |
+| Persistence | PASS: notification DB/service and credit DB/service restarted; both complete row fingerprints unchanged. |
+| Extension: Telegram status via MCP | PASS: real bot returned Refusée for same fictional credit. |
+| Code, configuration, README/demo steps, diagrams and evidence | PASS: clean source builds, updated actual diagrams, 25 new reviewed screenshots and historical evidence. |
+
+## Actual experimental results
+
+- **13 steady services running**, 12 declared healthchecks healthy, Kafka init exited 0. All five expected Eureka registrations UP (CUSTOMER-SERVICE, EBANK-SERVICE, CREDIT-SERVICE, GATEWAY-SERVICE, NOTIFICATION-SERVICE).
+- 42/42 focused tests: credit 17 (including actual isolated PostgreSQL V1–V3 and enabled producer), notification 5 (including isolated PostgreSQL V1), gateway 3, Angular 17. Unchanged Java source builds 7/7 (discovery 1, customer 4, accounts 2). Python 9/9 offline real MCP protocol + fictional bot; both pip checks passed. No double counting Docker replays of unit tests.
+- Browser baseline and extended PASS: PKCE, accounts, recap before submit, two requests, protected routes, mobile, period, decisions; same idempotency key/payload same ID, changed payload 409, cross-owner 404, repeated terminal decision 409, lost response and explicit same-key retry.
+- Broker stopped: committed credit and pending outbox, restart delivered creation. Notification consumer stopped: advisor accepted, event durable, zero notifications; restart yielded one. Exact event replay delivered, group lag zero, one DB/API/UI record. Notification service and DB restarted with full fingerprint unchanged.
+- Full reconciliation: 6 credits (Angular accepted3, pending1, refused1; Telegram refused1). 11 unique events: Angular creation5/decision4; Telegram creation1/decision1. 13 broker records: two identical duplicates (one creation retry after broker outage, one deliberate decision replay). All broker keys equal references, all IDs and payloads match committed outbox, all rows published. Five durable notifications for five final decisions, lag zero. At-least-once delivery, not end-to-end exactly-once.
+- Real Telegram: QA association confirmed; canceled 1,111 MAD/5 months with zero rows. 5,432 MAD/10 months recap zero before confirm; explicit confirm creates one record; repeated confirm refused. Advisor refusal appears in owner Angular feed, real /status returns Refusée. QA association revoked; refused record retained.
+- Original runtime restored twice. First launch failed at exhausted Docker default address pools; no candidate credit records created. Second used eight nonoverlapping private /24 subnets (optional compose.qa.ipam.example.yml). No prune or deletion of original/fallback volumes or networks. After final run, 10 original services restored and healthy, original exact credit fingerprint unchanged (2 rows, 1 accepted, 1 refused, 0 pending), original Telegram /status returned original 15,000 MAD accepted and 25,000 MAD refused, no QA request. Temporary token-bearing QA bot container removed; QA volumes retained, other services untouched.
+
+## Clean Docker source build — 9/9
+
+Exact source-only Git archives, no host JAR/dist and no cached application build layers, dedicated builders. Unchanged service trees match 1c6ff49, changed module trees match listed commits and final candidate. Six JVM images and Angular multi-stage; original Python Dockerfiles clean single-stage. Vendor Kafka, PostgreSQL, Keycloak are not application source builds.
+
+| Application | Build | Source commit | Image digest |
+| --- | --- | --- | --- |
+| dicovery-sevice | PASS | 1c6ff49 | `sha256:86928fc3b2c97d87deb4b9709c5da54638205bc322d536b935abcc828f12cc91` |
+| Customer-Service | PASS | 1c6ff49 | `sha256:aa1c920d398cfeaa45779625b13cd8be49bbe48b20a6307e28a960dc8e354315` |
+| ebank-service | PASS | 1c6ff49 | `sha256:5c487753f4334a8e3ca770d163ac3f713067cb593a5f9a2fc4d6e51730f293ba` |
+| mcp-server | PASS | 1c6ff49 | `sha256:53ff5d7efb0e47de4109d1c36f8c8e4249e3c33b670736603dd718f656af8652` |
+| telegram-bot | PASS | 1c6ff49 | `sha256:782d829503a509ed4de12bcaeefcf31f6b8ac912c0aa0e2c235020adc77b73cc` |
+| ebank-angular | PASS | e44812c | `sha256:591ccd2679d1b8bf1189bb3812df480810f98c5518f6828df0c3254554a3e118` |
+| gateway-service | PASS | 42ba3e0 | `sha256:e6caef8d42e7c57d86798ed0a7f963f9ff5b47eff11917d617e4d57515ab11eb` |
+| credit-service | PASS | 16ce2e9 | `sha256:731983ebe74ac1ad2d39db04bb67d4a716a5958dec21fede85d049317879b6d2` |
+| notification-service | PASS | 7a91100 | `sha256:7b8590a16fdced90cfa3d0f48c29f8a0b7ef3d024f393d01f9e8e9c1abdf95a9` |
+
+Official pinned Kafka image 4.4.0 sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f, runtime commit 1156b2752aaa28ea. Topic ebank.credit.events.v1, one partition/RF1, init 0, event network internal, no host port. Source-build manifest and log checksums included in evidence ZIP.
+
+## Security and limitations
+
+Runtime dependency inventories: 170 credit and 130 notification resolved Maven coordinates, zero affected versions from OSV queries. Kafka clients 4.2.2, Spring Kafka 4.1.4, patched compression dependencies lz4-java 1.11.4 and snappy-java 1.1.10.13. Previous Java/Angular/Python scans apply to unchanged dependencies. Docker Scout for public Kafka image failed downloading Java advisory database (unexpected EOF); no image-level clearance claimed. Apache [bundled-JVM CVE-2026-114938 mitigation](https://kafka.apache.org/blog/2026/11/19/mitigating-cve-2026-114938-java4shell-in-apache-kafka-deployments/) configured, not certified correction. Single-node plaintext Kafka is confined to a local internal network; real production requires TLS/SASL/ACL, high availability, monitoring, retention, secrets, backups, patched images and review.
+
+Actual runtime log review: 22 Gateway HTTP 500 responses while notification service intentionally unavailable during restart, returned 200 after recovery. One Kafka producer failure during broker outage recovered via outbox. 10 FATAL-pattern lines on each PostgreSQL during controlled restart; no OOM. Existing nonblocking warnings and coordinator rediscovery; no unexplained blocking failure. Production should map dependency outages to deliberate 503 and bounded retry. Raw logs can contain event metadata; do not publish. Historical disk and network blocks retained.
+
+## Evidence and publication commands
+
+[25 genuine final browser PNGs](../screenshots/academic-final-47d9ea8/) with SHA256SUMS.txt, independently checked OCR, comparison against 22 nonempty private fields, metadata and bytes: zero findings, 11 contain fictional credit references only. Keep 19 major historical screenshots separate. Actual Telegram cancellation, submission and refusal were visually captured as cropped proof in the test conversation; versioned PNGs show corresponding Angular evidence, not fabricated Telegram screenshots. Aggregate logs contain no raw payloads, credentials, real IDs or private DB dumps.
+
+Remote feature remained 28d520fc3f7d4894fec06404666066e9edc2b742 and main 93e4c3cad9339252a0fedab572d8c19213a0bd1c at read-only recheck. **No push or merge until explicit owner approval.**
+
+```powershell
+Set-Location 'D:\E-Bank-Major-Upgrade-20261225'
+git status --short --branch
+git fetch origin
+git merge-base --is-ancestor origin/feature/ebank-credit-integration HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Feature diverged; review, never force-push.' }
+git diff --check origin/feature/ebank-credit-integration...HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Diff check failed.' }
+git log --oneline origin/feature/ebank-credit-integration..HEAD
+# Only after owner approval:
+git push origin HEAD:refs/heads/feature/ebank-credit-integration
+gh pr create --repo wijdane-ARB/Ebank-ms-app --base main --head feature/ebank-credit-integration --title "E-Bank final academic release" --body "Validated Angular/Telegram/MCP, Kafka outbox and notification recovery/replay; see verification evidence."
+gh pr checks --repo wijdane-ARB/Ebank-ms-app <PR_NUMBER> --watch
+# Only after PR review and authorization:
+gh pr merge --repo wijdane-ARB/Ebank-ms-app <PR_NUMBER> --merge
+```
+
+Use reviewed PR, not direct main mutation. Resolve conflicts in a separate clean worktree, not original D:\E-Bank-Integration.
 
 ## Historical frozen-snapshot decision (before authorized resumption)
 

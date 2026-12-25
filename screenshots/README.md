@@ -41,3 +41,7 @@ la décision, le retour d'état et la persistance.
 **Aucune capture Kafka/Notifications :** le broker, le producteur et
 le consommateur exigés par l'énoncé officiel n'existent pas ; ne pas
 assimiler les preuves Angular/Telegram et MCP à des preuves Kafka.
+
+## Candidat académique final 47d9ea8 — 25 décembre
+
+[25 captures de la vraie pile Docker](academic-final-47d9ea8/) (SHA256SUMS.txt) : 12 scénario navigateur complet, 7 idempotence/Telegram et 6 preuves Kafka/Notifications. Aucun screenshot historique écrasé. Consumer arrêté, reprise, isolation, rejeu, notification Telegram et persistance sont visibles dans final-01 à final-06. Les messages réels Telegram annulé/confirmé/refusé ont été observés en captures recadrées dans la conversation de test; les captures versionnées montrent les écrans Angular correspondants, pas des reconstitutions. Les PNG ont été vérifiées individuellement par OCR, comparaison de secrets et métadonnées.

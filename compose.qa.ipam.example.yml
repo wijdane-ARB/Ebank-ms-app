@@ -1,0 +1,25 @@
+networks:
+  services:
+    ipam:
+      config: [{subnet: 10.90.40.0/24}]
+  credit-db:
+    ipam:
+      config: [{subnet: 10.90.41.0/24}]
+  mcp-plane:
+    ipam:
+      config: [{subnet: 10.90.42.0/24}]
+  web:
+    ipam:
+      config: [{subnet: 10.90.43.0/24}]
+  edge:
+    ipam:
+      config: [{subnet: 10.90.44.0/24}]
+  telegram-egress:
+    ipam:
+      config: [{subnet: 10.90.45.0/24}]
+  event-plane:
+    ipam:
+      config: [{subnet: 10.90.46.0/24}]
+  notification-db:
+    ipam:
+      config: [{subnet: 10.90.47.0/24}]

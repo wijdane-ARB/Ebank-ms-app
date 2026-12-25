@@ -9,7 +9,7 @@ fonctionnalités existantes, dont Docker et Telegram réel/MCP ;
 La première table et les sections initiales ci-dessous sont **historiques**,
 pas le bilan des versions actuelles.
 
-**État final en cours :** développement limité aux événements Kafka, au microservice Notifications et à leur présentation Angular. Le socle 302340b et les validations historiques sont conservés. Voir [revue académique actuelle](docs/ACADEMIC_RELEASE_REVIEW.md) pour distinguer les tests nouveaux des anciens. Un GO exige le build Docker complet et le scénario obligatoire de reprise/rejeu.
+**GO académique local (25 décembre 2026).** Candidat 47d9ea8, 9/9 builds Docker depuis sources, 13 services et Kafka init 0, 42/42 tests ciblés plus 7 Java inchangés et 9 Python. Régression navigateur intégrée, réel Telegram/MCP, arrêt broker/reprise, arrêt consommateur/récupération, rejeu identique sans doublon et persistance PASS. 11 événements uniques, 13 records Kafka, 5 notifications persistantes, lag 0. Original rétabli : 10 services, 2 lignes identiques, bot fonctionnel. Aucun push/merge. Voir [revue académique complète](docs/ACADEMIC_RELEASE_REVIEW.md) et [25 captures finales](screenshots/academic-final-47d9ea8/).
 
 ## Vérifications historiques (versions d'origine)
 
@@ -99,6 +99,6 @@ Tested commit 302340b in separate ebank-major-qa. All ten services running, nine
 
 Ce PASS ne couvre pas Kafka/Notifications ni leur scénario de reprise/rejeu obligatoire.
 
-## Revue académique finale
+## Revue académique initiale (historique, avant reprise)
 
-Le PDF officiel complet ajoute un socle Kafka/Notifications obligatoire absent de la révision gelée. Revue **NO-GO**, détaillée dans [docs/ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Build source propre partiel : Eureka + MCP + Telegram PASS, 5 autres images non exécutées pour préserver l'espace disque. Les résultats fonctionnels 302340b restent valides pour le périmètre crédit Angular/Telegram.
+Le PDF officiel complet ajoute un socle Kafka/Notifications obligatoire absent de la révision gelée. Revue historique **NO-GO**, désormais remplacée par le GO final ci-dessus, détaillée dans [docs/ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Build source propre partiel : Eureka + MCP + Telegram PASS, 5 autres images non exécutées pour préserver l'espace disque. Les résultats fonctionnels 302340b restent valides pour le périmètre crédit Angular/Telegram.
