@@ -47,6 +47,9 @@ class CreditIntegrationTest {
     @Autowired CreditWorkflow workflow;
     @Autowired TelegramWorkflow telegram;
     @Autowired CreditRepository credits;
+    @Autowired CreditOutboxRepository outbox;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired Clock clock;
     @Autowired GrantRepository grants;
     @Autowired LinkRepository links;
     @Autowired MockMvc mvc;
@@ -70,7 +73,7 @@ class CreditIntegrationTest {
     }
 
     @BeforeEach void clean() {
-        grants.deleteAll(); links.deleteAll(); credits.deleteAll();
+        outbox.deleteAll(); grants.deleteAll(); links.deleteAll(); credits.deleteAll();
         now.set(START);
     }
     static RequestPostProcessor as(String sub,String role) {
@@ -80,6 +83,91 @@ class CreditIntegrationTest {
     static String token(LinkIssued link) { return link.deepLink().split("start=")[1]; }
     private Redeemed beginLink(Identity.Owner owner,long telegramId) {
         return telegram.redeem(new RedeemInput(token(telegram.start(owner)),telegramId));
+    }
+
+    @Test void outboxCapturesBothChannelsAndFinalDecisionsWithoutReplayDuplicates() throws Exception {
+        var angular=workflow.submitAngular(ALICE,INPUT,"outbox-angular-123");
+        var created=outbox.findAllByReferenceOrderByEventSequenceAsc(angular.reference()).getFirst();
+        assertThat(workflow.submitAngular(ALICE,INPUT,"outbox-angular-123").reference()).isEqualTo(angular.reference());
+        assertThat(outbox.count()).isEqualTo(1);
+        assertThat(outbox.findAllByReferenceOrderByEventSequenceAsc(angular.reference()).getFirst().eventId).isEqualTo(created.eventId);
+        var receipt=beginLink(ALICE,425L);
+        telegram.confirm(ALICE.ownerKey(),receipt.code());
+        var grant=telegram.grant(new GrantInput(425L,INPUT.amount(),INPUT.durationMonths(),"outbox-telegram-123"));
+        var other=telegram.useGrant(grant.grant());
+        assertThat(telegram.useGrant(grant.grant()).reference()).isEqualTo(other.reference());
+        assertThat(outbox.count()).isEqualTo(2);
+        now.set(START.plusSeconds(60));
+        workflow.decision(angular.id(),"fixture-advisor",new DecisionInput(CreditStatus.ACCEPTED,"fixture reason"));
+        workflow.decision(other.id(),"fixture-advisor",new DecisionInput(CreditStatus.REJECTED,"fixture reason"));
+        assertStatus(409,()->workflow.decision(angular.id(),"fixture-advisor",new DecisionInput(CreditStatus.REJECTED,"duplicate")));
+        assertThat(outbox.count()).isEqualTo(4);
+        for(var credit:List.of(angular,other)) {
+            var events=outbox.findAllByReferenceOrderByEventSequenceAsc(credit.reference());
+            assertThat(events).extracting(e->e.eventType).containsExactly(CreditEventType.CREDIT_CREATED,CreditEventType.CREDIT_DECIDED);
+            assertThat(events).extracting(e->e.channel).containsOnly(credit.channel());
+            assertThat(events).extracting(e->e.ownerKey).containsOnly(ALICE.ownerKey());
+            assertThat(events).extracting(e->e.occurredAt).containsExactly(START,START.plusSeconds(60));
+            assertThat(events.getFirst().status).isEqualTo(CreditStatus.PENDING);
+            assertThat(events.getLast().status).isEqualTo(credit.channel()==SubmissionChannel.ANGULAR?CreditStatus.ACCEPTED:CreditStatus.REJECTED);
+            assertThat(events).extracting(e->e.eventId).doesNotHaveDuplicates().allSatisfy(id->assertThat(UUID.fromString(id).toString()).isEqualTo(id));
+            var body=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(events.getFirst().payload());
+            var fields=new HashSet<String>(); body.fieldNames().forEachRemaining(fields::add);
+            assertThat(fields).containsExactlyInAnyOrder("eventId","eventType","reference","ownerKey","channel","status","occurredAt");
+        }
+    }
+
+    @Test void outboxRollsBackWithCreditAndDecision() {
+        tx.executeWithoutResult(s->{
+            workflow.submit(ALICE,INPUT,SubmissionChannel.ANGULAR,"outbox-rollback-123");
+            s.setRollbackOnly();
+        });
+        assertThat(credits.count()).isZero();
+        assertThat(outbox.count()).isZero();
+        var credit=workflow.submitAngular(ALICE,INPUT,"outbox-rollback-decision");
+        tx.executeWithoutResult(s->{
+            workflow.decision(credit.id(),"fixture-advisor",new DecisionInput(CreditStatus.ACCEPTED,"fixture"));
+            s.setRollbackOnly();
+        });
+        assertThat(outbox.count()).isEqualTo(1);
+        assertThat(workflow.one(ALICE.ownerKey(),credit.reference()).status()).isEqualTo(CreditStatus.PENDING);
+    }
+
+    @Test void publisherRetriesStableIdAndDoesNotPublishDecisionBeforeCreationAcknowledged() {
+        var first=workflow.submitAngular(ALICE,INPUT,"outbox-retry-123");
+        workflow.decision(first.id(),"fixture-advisor",new DecisionInput(CreditStatus.ACCEPTED,"fixture"));
+        var second=workflow.submitAngular(BOB,INPUT,"outbox-unrelated-123");
+        List<CreditOutboxEvent.Payload> sends=new ArrayList<>();
+        var publisher=new CreditOutboxPublisher(outbox,(key,payload)->{
+            assertThat(key).isEqualTo(payload.reference());
+            sends.add(payload);
+            if(sends.size()==1) throw new java.io.IOException("fictional unavailable broker");
+        },tx,clock);
+        assertThat(publisher.publishNext()).isTrue();
+        var failed=outbox.findAllByReferenceOrderByEventSequenceAsc(first.reference()).getFirst();
+        assertThat(failed.publishedAt).isNull();
+        assertThat(failed.attempts).isEqualTo(1);
+        assertThat(publisher.publishNext()).isTrue(); // unrelated key not starved
+        assertThat(sends.getLast().reference()).isEqualTo(second.reference());
+        assertThat(publisher.publishNext()).isFalse(); // decision blocked by unavailable creation
+        now.set(START.plusSeconds(3));
+        assertThat(publisher.publishNext()).isTrue();
+        assertThat(sends.getLast().eventId()).isEqualTo(failed.eventId);
+        assertThat(sends.getLast()).isEqualTo(sends.getFirst());
+        assertThat(publisher.publishNext()).isTrue();
+        assertThat(sends.getLast().eventType()).isEqualTo("CREDIT_DECIDED");
+        assertThat(publisher.publishNext()).isFalse();
+        assertThat(outbox.findAll()).allSatisfy(e->assertThat(e.publishedAt).isNotNull());
+    }
+
+    @Test void legacyPendingCreditGetsCreationSnapshotBeforeNewDecision() {
+        var legacy=workflow.submitAngular(ALICE,INPUT,"outbox-legacy-123");
+        outbox.deleteAll(); // simulate existing credit created before V3
+        now.set(START.plusSeconds(10));
+        workflow.decision(legacy.id(),"fixture-advisor",new DecisionInput(CreditStatus.REJECTED,"fixture"));
+        var events=outbox.findAllByReferenceOrderByEventSequenceAsc(legacy.reference());
+        assertThat(events).extracting(e->e.status).containsExactly(CreditStatus.PENDING,CreditStatus.REJECTED);
+        assertThat(events).extracting(e->e.occurredAt).containsExactly(START,START.plusSeconds(10));
     }
 
     @Test void customerOwnershipRoleValidationAndRequestIdempotency() throws Exception {

@@ -26,9 +26,10 @@ class PostgreSqlMigrationTest {
     }
     @Autowired Flyway flyway;
     @Autowired CreditWorkflow workflow;
+    @Autowired CreditOutboxRepository outbox;
 
     @Test void migrateAndValidateFreshSchema() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
         assertThat(flyway.info().pending()).isEmpty();
         var owner=new Identity.Owner("migration-fixture",1L);
         var first=workflow.submitAngular(owner,new CreditInput(new BigDecimal("20.00"),6),"migration-test-intent");
@@ -36,6 +37,8 @@ class PostgreSqlMigrationTest {
         assertThat(first.reference()).isEqualTo(repeat.reference());
         var result=workflow.decision(first.id(),"fixture-advisor",new DecisionInput(CreditStatus.ACCEPTED,"Fixture only"));
         assertThat(result.status()).isEqualTo(CreditStatus.ACCEPTED);
+        assertThat(outbox.findAllByReferenceOrderByEventSequenceAsc(first.reference())).extracting(e->e.eventType)
+            .containsExactly(CreditEventType.CREDIT_CREATED,CreditEventType.CREDIT_DECIDED);
         assertThat(workflow.one(owner.ownerKey(),first.reference()).status()).isEqualTo(CreditStatus.ACCEPTED);
         var dashboard=workflow.dashboard(null,null,0,10);
         assertThat(dashboard.stats().accepted()).isGreaterThanOrEqualTo(1);

@@ -19,9 +19,10 @@ class CreditWorkflow {
     private final CreditRepository credits;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final CreditOutbox outbox;
 
-    CreditWorkflow(CreditRepository credits,TransactionTemplate tx,Clock clock) {
-        this.credits=credits; this.tx=tx; this.clock=clock;
+    CreditWorkflow(CreditRepository credits,TransactionTemplate tx,Clock clock,CreditOutbox outbox) {
+        this.credits=credits; this.tx=tx; this.clock=clock; this.outbox=outbox;
     }
     CreditView submitAngular(Identity.Owner owner,CreditInput in,String intent) {
         if(intent==null || !intent.matches("[0-9A-Za-z._-]{8,128}")) throw bad("Clé Idempotency-Key requise (8 à 128 caractères)");
@@ -41,7 +42,9 @@ class CreditWorkflow {
         r.reference="CR-"+UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);
         r.amount=in.amount(); r.durationMonths=in.durationMonths(); r.status=CreditStatus.PENDING;
         r.channel=channel; r.submittedAt=clock.instant();
-        return CreditView.of(credits.saveAndFlush(r));
+        credits.saveAndFlush(r);
+        outbox.created(r);
+        return CreditView.of(r);
     }
     private CreditView samePayload(CreditRequest r,CreditInput in) {
         if(r.amount.compareTo(in.amount())!=0 || r.durationMonths!=in.durationMonths())
@@ -88,6 +91,7 @@ class CreditWorkflow {
             if(r.status!=CreditStatus.PENDING) throw conflict("Cette demande a déjà reçu une décision");
             r.status=in.status(); r.decisionReason=in.reason().strip(); r.advisorId=advisor;
             r.decidedAt=clock.instant();
+            outbox.decided(r);
             return CreditView.of(r);
         });
     }
