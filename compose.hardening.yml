@@ -31,16 +31,16 @@ services:
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: credit-service
   kafka:
-    <<: *local-security
+    # Security option inherited from docker-compose.yml (avoid duplicate merge).
     networks: !override [event-plane]
   kafka-init:
-    <<: *local-security
+    # Security option inherited from docker-compose.yml (avoid duplicate merge).
     networks: !override [event-plane]
   notification-postgres:
-    <<: *local-security
+    # Security option inherited from docker-compose.yml (avoid duplicate merge).
     networks: !override [notification-db]
   notification-service:
-    <<: *local-security
+    # Security option inherited from docker-compose.yml (avoid duplicate merge).
     networks: !override [services, event-plane, notification-db]
     environment:
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
