@@ -15,6 +15,13 @@ spring:
               uri: ${EBANK_ACCOUNT_ROUTE:lb://EBANK-SERVICE}
               predicates:
                 - Path=/accounts,/accounts/**,/api/accounts,/api/accounts/**
+            - id: notifications
+              uri: lb://NOTIFICATION-SERVICE
+              predicates:
+                - Path=/api/notifications
+                - Method=GET
+              filters:
+                - RemoveRequestHeader=X-Ebank-Service-Key
             - id: credit
               uri: ${EBANK_CREDIT_ROUTE:lb://CREDIT-SERVICE}
               predicates:

@@ -24,12 +24,27 @@ services:
   credit-service:
     <<: *local-security
     ports: !reset []
-    networks: [services, credit-db, mcp-plane]
+    networks: !override [services, credit-db, mcp-plane, event-plane]
     # Advertise a service DNS name instead of a potentially unreachable IP
     # selected from one of the other isolated networks.
     environment:
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       EUREKA_INSTANCE_HOSTNAME: credit-service
+  kafka:
+    <<: *local-security
+    networks: !override [event-plane]
+  kafka-init:
+    <<: *local-security
+    networks: !override [event-plane]
+  notification-postgres:
+    <<: *local-security
+    networks: !override [notification-db]
+  notification-service:
+    <<: *local-security
+    networks: !override [services, event-plane, notification-db]
+    environment:
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: notification-service
   gateway:
     <<: *local-security
     ports: !reset []

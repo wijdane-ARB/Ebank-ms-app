@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service]
+        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service, notification-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -58,7 +58,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Flyway V1/V2 and schema validation on a disposable CI database
+      - name: Flyway V1-V3 and schema validation on a disposable CI database
         env:
           EBANK_MIGRATION_TEST_URL: jdbc:postgresql://127.0.0.1:15432/ebank_migration_test
           EBANK_MIGRATION_TEST_USER: ebank_migration_fixture
@@ -100,7 +100,7 @@ jobs:
           cache-dependency-path: ebank-angular/package-lock.json
       - run: npm ci
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test qa/pending-credit-intent.test.mjs qa/session-expiry.test.mjs qa/date-time.test.cjs
+      - run: node --experimental-strip-types --test qa/pending-credit-intent.test.mjs qa/session-expiry.test.mjs qa/date-time.test.cjs qa/notifications.test.mjs
       - run: npm run build
       - name: Full dependency advisory inventory (including build tools)
         shell: bash
@@ -129,6 +129,7 @@ jobs:
       EBANK_CONSEILLER_PASSWORD: CI-not-a-real-advisor-password
       EBANK_GESTIONNAIRE_PASSWORD: CI-not-a-real-operator-password
       EBANK_POSTGRES_PASSWORD: CI-not-a-real-database-password
+      EBANK_NOTIFICATION_DB_PASSWORD: CI-not-a-real-notification-db-password
       EBANK_KEYCLOAK_DB_PASSWORD: CI-not-a-real-keycloak-db-password
       EBANK_BOT_KEY: CI-fictional-bot-service-key-012345678901
       EBANK_MCP_KEY: CI-fictional-mcp-service-key-987654321098

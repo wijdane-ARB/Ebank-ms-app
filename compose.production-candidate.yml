@@ -1,6 +1,8 @@
 # Configuration candidate for security review ONLY, not an approved production deployment.
 # Apply after compose.hardening.yml, using a fresh project and fresh volumes.
 # An independently configured TLS reverse proxy and realm provisioning are mandatory.
+# Kafka in base remains isolated local PLAINTEXT with one replica; this candidate
+# is NOT approved for production until TLS/SASL, service ACLs and HA are configured.
 services:
   keycloak:
     command: ["start"]
@@ -42,6 +44,10 @@ services:
     environment:
       EBANK_DEMO_DATA: "false"
   credit-service:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+  notification-service:
+    # Dedicated database and private Kafka producer/consumer plane inherited.
     environment:
       SPRING_PROFILES_ACTIVE: prod
 

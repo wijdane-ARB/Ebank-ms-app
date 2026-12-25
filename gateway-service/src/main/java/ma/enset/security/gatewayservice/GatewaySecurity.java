@@ -36,6 +36,7 @@ class GatewaySecurity {
             .authorizeExchange(a -> a
                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .pathMatchers("/actuator/health").permitAll()
+                .pathMatchers(HttpMethod.GET, "/api/notifications").authenticated()
                 .pathMatchers("/accounts", "/accounts/**", "/customers", "/customers/**",
                     "/api/accounts", "/api/accounts/**", "/api/customers", "/api/customers/**",
                     "/api/credits", "/api/credits/**", "/api/advisor/**", "/api/telegram/**").authenticated()

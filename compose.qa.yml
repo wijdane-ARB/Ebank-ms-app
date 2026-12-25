@@ -14,6 +14,15 @@ services:
     mem_limit: 384m
   credit-service:
     mem_limit: 768m
+  # Total steady ceilings ~7.625 GiB, plus 256 MiB while Kafka init runs.
+  kafka:
+    mem_limit: 1024m
+  kafka-init:
+    mem_limit: 256m
+  notification-postgres:
+    mem_limit: 384m
+  notification-service:
+    mem_limit: 768m
   gateway:
     mem_limit: 768m
   mcp-server:

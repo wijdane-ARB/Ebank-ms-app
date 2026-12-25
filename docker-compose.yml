@@ -1,5 +1,8 @@
 name: ebank-lab
 
+# Official Apache Kafka image index pinned after registry digest verification.
+x-kafka-image: &kafka-image apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+
 x-identity: &identity
   EBANK_ISSUER: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}/realms/ebank-realm
   EBANK_JWKS: http://keycloak:8080/realms/ebank-realm/protocol/openid-connect/certs
@@ -78,6 +81,91 @@ services:
       timeout: 3s
       retries: 15
 
+  kafka:
+    image: *kafka-image
+    # Academic-only single-node KRaft. PLAINTEXT is confined to event-plane,
+    # an internal network shared only by the two credit/notification services.
+    # No host port. Production requires authenticated, encrypted broker access.
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      # Official Kafka mitigation for CVE-2026-114938 in bundled JVM.
+      KAFKA_OPTS: "-XX:-UseBASE64Intrinsics"
+    volumes: [kafka-data:/var/lib/kafka/data]
+    networks: [event-plane]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS='-Xms32m -Xmx128m' /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 15s
+      retries: 20
+      start_period: 45s
+
+  kafka-init:
+    image: *kafka-image
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms32m -Xmx128m"
+      KAFKA_OPTS: "-XX:-UseBASE64Intrinsics"
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic ebank.credit.events.v1 --partitions 1 --replication-factor 1
+    depends_on:
+      kafka: {condition: service_healthy}
+    networks: [event-plane]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  notification-postgres:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_DB: ebank_notification
+      POSTGRES_USER: ebank_notification
+      POSTGRES_PASSWORD: ${EBANK_NOTIFICATION_DB_PASSWORD:?Distinct notification DB password required}
+    volumes: [notification-db:/var/lib/postgresql/data]
+    networks: [notification-db]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ebank_notification -d ebank_notification"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  notification-service:
+    build: ./notification-service
+    environment:
+      <<: *identity
+      HTTP_PORT: 8059
+      EBANK_NOTIFICATION_DB_URL: jdbc:postgresql://notification-postgres:5432/ebank_notification
+      EBANK_NOTIFICATION_DB_USER: ebank_notification
+      EBANK_NOTIFICATION_DB_PASSWORD: ${EBANK_NOTIFICATION_DB_PASSWORD:?Distinct notification DB password required}
+      EBANK_KAFKA_BOOTSTRAP: kafka:9092
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: notification-service
+    depends_on:
+      discovery: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      notification-postgres: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+    networks: [default, event-plane, notification-db]
+    security_opt: [no-new-privileges:true]
+    healthcheck: *spring-health
+
   credit-service:
     build: ./credit-service
     ports: ["127.0.0.1:${EBANK_SWAGGER_PORT:-8058}:8058"]
@@ -87,6 +175,10 @@ services:
       EBANK_CUSTOMER_URL: http://customer:8056
       EBANK_CREDIT_DB_URL: jdbc:postgresql://postgres:5432/ebank_credit
       EBANK_CREDIT_DB_USER: ebank_credit
+      EBANK_KAFKA_ENABLED: "true"
+      EBANK_KAFKA_BOOTSTRAP: kafka:9092
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: credit-service
       EBANK_CREDIT_DB_PASSWORD: ${EBANK_POSTGRES_PASSWORD:?Mot de passe PostgreSQL requis}
       EBANK_BOT_KEY: ${EBANK_BOT_KEY:?Clé Telegram interne requise}
       EBANK_MCP_KEY: ${EBANK_MCP_KEY:?Clé MCP interne requise}
@@ -95,6 +187,8 @@ services:
     depends_on:
       customer: {condition: service_healthy}
       postgres: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+    networks: [default, event-plane]
     healthcheck: *spring-health
 
   gateway:
@@ -153,3 +247,12 @@ volumes:
   customer-data:
   accounts-data:
   credit-db:
+  kafka-data:
+  notification-db:
+
+networks:
+  # The broker has no route to the host or other microservices.
+  event-plane:
+    internal: true
+  notification-db:
+    internal: true
