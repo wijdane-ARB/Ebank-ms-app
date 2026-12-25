@@ -5,9 +5,15 @@ Cette extension conserve le dépôt et les services d’origine. Elle relie deux
 soumission, **le portail Angular et Telegram**, à une seule base de décisions de crédit.
 Tout est limité à une démonstration locale avec des identités fictives.
 
-**ÉTAT DE LIVRAISON ACADÉMIQUE : GO, validé localement le 25 décembre 2026. Aucun push ni merge effectué. Production : NO-GO.**
+**ÉTAT DE LIVRAISON ACADÉMIQUE : GO.** Validation intégrée le 25 décembre 2026 ; correction de compatibilité Compose `c3943bf` ; [PR #1 fusionnée](https://github.com/wijdane-ARB/Ebank-ms-app/pull/1) dans `main` (`4482279`). Production : NO-GO.
 
-Le [PDF officiel, Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details) de Pr. Mohamed YOUSSFI (échéance : **27 décembre 2026, 23 h 59**) impose Kafka et un service Notifications en plus du parcours Angular / Telegram via MCP. Le candidat final ajoute ces composants au parcours historique validé en 302340b. Voir [la revue académique](docs/ACADEMIC_RELEASE_REVIEW.md). Aucun rendu ni publication effectué.
+Le [PDF officiel, Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details) de Pr. Mohamed YOUSSFI (échéance : **27 décembre 2026, 23 h 59**) impose Kafka et un service Notifications en plus du parcours Angular / Telegram via MCP. Le candidat final ajoute ces composants au parcours historique validé en 302340b. Voir [la revue académique](docs/ACADEMIC_RELEASE_REVIEW.md). Le rendu sur Classroom reste à vérifier séparément.
+
+## Aperçu du portail final
+
+![Accueil E-Bank — interface finale validée sous Docker](screenshots/academic-final-47d9ea8/angular-01-accueil.png)
+
+*Capture réelle du candidat académique `47d9ea8`, comptes fictifs ; la correction Compose ultérieure ne modifie pas l’interface.* [Galerie complète et preuves Kafka](#tests-captures-et-limites).
 
 ## Architecture et technologies
 
@@ -213,11 +219,11 @@ récentes au maximum.
 
 ## Installer et démarrer (candidat académique)
 
-Partir du commit final indiqué dans la revue académique, et non du dépôt historique encore publié. Le socle validé reste 302340b ; la branche de revue ajoute Kafka et Notifications. Docker Desktop Linux et Compose >= 2.24.4.
+Partir de `main` après la fusion de la version académique (`4482279`), ou de la révision finale documentée. Le socle historique `302340b` est conservé ; Kafka et Notifications sont inclus. Docker Desktop Linux et Compose >= 2.24.4 ; les quatre variantes ont été vérifiées avec Compose 2.38.2 et 5.7.1.
 
 Pour garantir un contexte Docker propre, partir d'une copie issue de Git
 plutôt que d'un dossier local contenant des fichiers ignorés. Depuis la
-branche de revue locale auditée (sans push), exporter les fichiers suivis :
+révision auditée du dépôt, exporter les fichiers suivis :
 
 ```powershell
 $archive = Join-Path $env:TEMP 'ebank-academic-source.zip'
@@ -231,7 +237,7 @@ Set-Location $source
 
 Cette copie ne contient ni .env privée, ni node_modules, ni target/dist
 locaux, ni les captures QA ignorées. Les captures approuvées versionnées
-dans screenshots/major-302340b restent incluses.
+dans `screenshots/academic-final-47d9ea8/` et `screenshots/major-302340b/` restent incluses.
 
 
 ```powershell
@@ -304,21 +310,35 @@ Tests rapportés : 21 Java (dont PostgreSQL/Flyway jetable), 10 frontend,
 déclarés) a passé l'authentification, Angular, Telegram réel/MCP, idempotence,
 décisions et persistance. Ces résultats appartiennent au socle historique. Le candidat final a validé 42/42 tests ciblés Java/Angular, 7/7 tests Java inchangés et 9/9 Python, le build intégral, les 13 services, la reprise Kafka, le rejeu et la persistance.
 
-Les illustrations ci-dessous sont des captures historiques natives.
-Les [19 captures majeures](screenshots/major-302340b/) (12 navigateur
-et 7 régressions/Telegram) sont séparées, contrôlées avec SHA-256 dans
-le rapport majeur. Voir [index des preuves](screenshots/README.md).
-Ces éléments historiques ne prouvent pas le volet Kafka.
+### Galerie finale — parcours Client, Conseiller et Notifications
 
-![Accueil de l’application de démonstration](screenshots/angular-01-accueil.png)
+Les **25 captures réelles du candidat `47d9ea8`** sont issues de la régression Docker intégrée du 25 décembre, avec données fictives. Les captures antérieures restent archivées, sans être présentées comme l'interface actuelle.
 
-![Connexion au realm E-Bank](screenshots/angular-02-login-keycloak.png)
+**Espace client — comptes et crédits**
 
-![Confirmation avec référence et historique des deux canaux](screenshots/angular-06-demande-confirmee.png)
+![Espace client et panneau Notifications](screenshots/academic-final-47d9ea8/angular-03-espace-client.png)
 
-![Tableau de bord avec acceptation, refus et indicateurs](screenshots/angular-12-decisions.png)
+**Demande de crédit — récapitulatif et confirmation**
 
-![Résultats observés en Java, PostgreSQL et MCP](screenshots/infra-04-verification.png)
+![Récapitulatif avant confirmation](screenshots/academic-final-47d9ea8/angular-05-recapitulatif.png)
+
+![Demande de crédit confirmée](screenshots/academic-final-47d9ea8/angular-06-demande-confirmee.png)
+
+**Espace conseiller — décisions et indicateurs**
+
+![Tableau de bord conseiller avec décision acceptée et refusée](screenshots/academic-final-47d9ea8/angular-12-decisions.png)
+
+**Notifications — reprise après arrêt du consommateur**
+
+![Notification récupérée après redémarrage du consommateur Kafka](screenshots/academic-final-47d9ea8/final-02-notification-recovered.png)
+
+**Telegram / MCP et notification du client**
+
+![Notification associée à une demande Telegram réellement soumise](screenshots/academic-final-47d9ea8/final-05-telegram-notification.png)
+
+Autres preuves : [connexion Keycloak](screenshots/academic-final-47d9ea8/angular-02-login-keycloak.png), [historique](screenshots/academic-final-47d9ea8/angular-07-historique.png), [association Telegram](screenshots/academic-final-47d9ea8/major-telegram-associated.png), [isolation du second client](screenshots/academic-final-47d9ea8/final-03-other-customer-no-notification.png), [rejeu sans doublon](screenshots/academic-final-47d9ea8/final-04-identical-replay-no-duplicate.png), [persistance](screenshots/academic-final-47d9ea8/final-06-notification-persisted.png).
+
+[Galerie finale complète](screenshots/academic-final-47d9ea8/) · [SHA-256](screenshots/academic-final-47d9ea8/SHA256SUMS.txt) · [Rapport de validation](docs/ACADEMIC_RELEASE_REVIEW.md) · [Index de toutes les preuves](screenshots/README.md). Les [19 captures majeures historiques](screenshots/major-302340b/) ne constituent pas une preuve Kafka. Les captures finales du portail montrent les résultats du test Telegram/MCP réel ; elles ne sont pas des captures reconstituées de l'application Telegram.
 
 Pour la soutenance : ouvrir un compte Client, montrer le récapitulatif **avant**
 la création, puis la référence dans l’historique. Passer au Conseiller, filtrer
@@ -353,14 +373,16 @@ un service bancaire exploitable en production : TLS, gestion de secrets dédiée
 exploitation et conformité devraient faire l’objet d’une conception distincte.
 
 
-## Reproductibilité et CI (revue locale, non publiée)
+## Reproductibilité et CI
 
-La CI proposée dans [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+La CI publiée dans [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 compile et teste les six modules Java 21, vérifie la migration PostgreSQL jetable, installe les dépendances Python
 3.12 contraintes et teste Bot/MCP avec identités fictives, vérifie TypeScript,
 les régressions de session et de nouvelle tentative, puis compile Angular.
 Elle vérifie également les quatre variantes Compose avec des valeurs
 fictives. Aucun déploiement ni appel Telegram réel n'est effectué par la CI.
+
+**Résultat GitHub Actions pour `c3943bf` :** [push 10/10](https://github.com/wijdane-ARB/Ebank-ms-app/actions/runs/51835563968), [pull request 10/10](https://github.com/wijdane-ARB/Ebank-ms-app/actions/runs/51835572236) après relance du seul job Gateway (HTTP 429 de Maven Central). Le correctif Compose évite les doublons de `security_opt` sans supprimer `no-new-privileges:true`.
 
 Les tests d'intégration navigateur `npm run qa:browser` et
 `tests/stack_integration.py` nécessitent une pile locale jetable avec des
