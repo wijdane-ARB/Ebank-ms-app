@@ -107,3 +107,7 @@ Dans Telegram Web authentifié, la commande `/status` a retourné les deux dossi
 Tested commit 302340b in separate ebank-major-qa. All ten services running, nine configured healthy; baseline and extended real browser tests passed; real Telegram/MCP submission, repeat-confirm rejection, advisor refusal and Telegram status verified; five QA credit rows unchanged after PostgreSQL/credit restart. Original runtime restored: exact original credit-row fingerprint unchanged and real original Telegram status operational. See docs/MAJOR_LIVE_REGRESSION.md for comparison, logs, screenshots and limits. No GitHub push, merge or deployment over original.
 
 Ce PASS ne couvre pas Kafka/Notifications ni leur scénario de reprise/rejeu obligatoire.
+
+## Revue académique finale
+
+Le PDF officiel complet ajoute un socle Kafka/Notifications obligatoire absent de la révision gelée. Revue **NO-GO**, détaillée dans [docs/ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Build source propre partiel : Eureka + MCP + Telegram PASS, 5 autres images non exécutées pour préserver l'espace disque. Les résultats fonctionnels 302340b restent valides pour le périmètre crédit Angular/Telegram.

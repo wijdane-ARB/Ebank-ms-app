@@ -24,3 +24,5 @@ Use a new Compose project, fresh volumes, a distinct local secrets file with no 
 For this project the recommended fallback is review/security-hardening, not an untested production migration. No GitHub push or merge.
 
 **Final integrated update (25 December 2026):** The major candidate 302340b subsequently passed the complete isolated Docker/browser/real Telegram regression. See [MAJOR_LIVE_REGRESSION.md](MAJOR_LIVE_REGRESSION.md). This supersedes the pending integrated-test limitation above. Original demo restored with unchanged exact credit rows; no release/deployment or GitHub operation. Remaining production gates still apply.
+
+**Academic release decision:** NO-GO against the full official assignment because mandatory Kafka publication, notifications service and replay/recovery demonstration are absent. Clean Docker source-build verification is partial (3/8), stopped safely on host disk capacity. See [ACADEMIC_RELEASE_REVIEW.md](ACADEMIC_RELEASE_REVIEW.md). This is distinct from the passed integrated 302340b runtime regression.

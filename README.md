@@ -358,3 +358,5 @@ tokens, mots de passe et captures générées ne doivent jamais être versionné
 La configuration de production est un candidat de revue et non une solution
 bancaire certifiée. Elle requiert TLS, provisionnement sécurisé d'identités,
 migrations contrôlées et validation d'exploitation (voir [DEPLOYMENT_HARDENING.md](DEPLOYMENT_HARDENING.md)).
+
+**État du build source (25 décembre) : partiel.** Eureka a passé un véritable build multi-stage propre (Maven verify : 1/1). MCP et Telegram ont passé les builds source sans cache et le test isolé Python (9/9). Les quatre autres microservices Java et Angular n'ont pas été reconstruits intégralement depuis les Dockerfiles en raison de la réserve physique de D: (3,30 Gio disponibles). Le build complet ne doit pas être déclaré réussi. Voir [ACADEMIC_RELEASE_REVIEW.md](docs/ACADEMIC_RELEASE_REVIEW.md). Le volet obligatoire Kafka/Notifications reste absent.

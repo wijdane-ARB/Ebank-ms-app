@@ -80,3 +80,23 @@ Never force-push, never merge into the original local checkout, and never use th
 Implement only the missing mandatory path, preserving the validated existing version: transactional outbox or equivalent reliably emitted creation/decision events after database commit; Kafka event ID and reference key; separate durable notification consumer with event-ID uniqueness, client-owner authorization and Angular display; Compose broker and consumer DB; record and verify consumer-stop/decision/restart/replay, plus updated architecture and README. Re-run source build, baseline regression, security checks and professor's exact demo. Until then, retain current as a validated partial academic demo.
 
 Production readiness remains a separate NO-GO: real TLS and identity provisioning, credentials lifecycle, operating system/container scanning, monitoring, backup/recovery and operational security work remain.
+
+## Clean source-based Docker build — incomplete (storage gate)
+
+Previously, runtime images were assembled from verified host-built JARs and Angular dist; that was not a clean multi-stage source build. A new clean build was attempted from Git-exported exact dfa7cd6 tracked source, no host target or dist, no private env, and no cached application build layers.
+
+| Application service | Clean source build | Evidence |
+|---|---|---|
+| Discovery (Eureka) | PASS, actual multi-stage | Patched Temurin 21.0.13.1+2 build/runtime, Maven compile/verify 1/1 passed, fresh JAR repackage and runtime copy; image SHA256 268a319b8bdad6e05fde8ab5b6eb240391d91528fde7d48d828433f73cc457b9. |
+| MCP server | PASS, clean single-stage | Python 3.12.16, pip 26.3.1, 7/7 source/dependency hashes inside image, pip check PASS, non-root; image SHA256 1ec81d9730a9cdf2fb17cc6b91fa47bc5d85c2cd9ddb4bf3e01524fb504e3b92. |
+| Telegram bot | PASS, clean single-stage | Python 3.12.16, pip 26.3.1, 7/7 source/dependency hashes, pip check PASS, non-root; image SHA256 16bab9074c182f5e08b7aca1b8aa334edf0005ca5bc836dc217f64d298e56f04. Offline suite 9/9 passed using real loopback MCP with simulated Telegram, no real token. |
+| Customer, e-bank account, Credit, Gateway | NOT RUN for clean source multi-stage | Prior host source compile/package/test and artifact-based live regression PASS; not counted as clean Docker source builds. |
+| Angular | NOT RUN for clean source multi-stage | Source-only context and exact lock prepared, prior production dist/NGINX and actual browser PASS; not counted as clean Docker source build. |
+
+Result: **3/8 clean application-source images passed; 5/8 not run; no full source-build pass**. Keycloak and PostgreSQL are vendor images, not project-specific source builds. D: physical free space fell from about 5.9 GiB to 3.30 GiB. The uniquely dedicated Java build cache reclaimed 2.102 GB internally, but this did not restore Windows free disk space. Additional Java/Angular builds risk breaching the 2.5 GiB preservation reserve. No shared Docker prune, original/fallback images/volumes or active service changes. Cloud fallback was checked: Docker, Buildx, Podman and BuildKit not available; no source transferred or packages installed there. Resume clean builds later with sufficient physical capacity, a fresh isolated builder/source archive and no shared cache deletion. Local source build logs/manifest are separately retained on the owner's computer; the image identifiers above identify actual successful artifacts.
+
+## Final diff/privacy review
+
+Base feature 28d520f to dfa7cd6: 4 commits, 81 changed files, 98 newly reachable blobs and 154 distinct final-tree blobs (182 files). Original environment 10 actual nonempty secret values matched 0; no recognizable token, private-key, functional Telegram deep link or generated build/db/secret files tracked. Fixture/placeholder matches reviewed; 17 historical screenshots OCR/metadata reviewed, fictional references only. Follow-on audit of 27 documentation/evidence files included 19 screenshots + SHA manifest + 7 Markdown files; all 19 original/report/ZIP hashes match; zero current original/QA secret matches and no personal email, handle, phone, association code or real chat identity detected by OCR. No original or fallback change. Final subsequent changes are documentation build-status corrections only.
+
+Caveat: broad Angular Dockerfile COPY may include ignored QA files from a dirty working directory; do not build from such a context. Use verified Git-exported source as documented. Targeted exact-value/pattern/OCR audit is not a universal secret detector. No actual private env, raw Telegram chat, private manifests, builds or DB dumps included.
