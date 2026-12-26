@@ -11,6 +11,7 @@ credentials and a distinct random secret. The exact same secret is configured in
 the Customer-Service environment. Required values:
 
 - `EBANK_ADMIN_USERNAME`, `EBANK_ADMIN_PASSWORD` (operator script only)
+- `EBANK_KEYCLOAK_URL` (must exactly match the explicitly selected loopback origin)
 - `EBANK_ONBOARDING_CLIENT_ID=ebank-customer-onboarding`
 - `EBANK_ONBOARDING_CLIENT_SECRET` (at least 32 random characters)
 
@@ -20,8 +21,7 @@ From the source checkout, run against the explicitly chosen loopback Keycloak:
 python -u keycloak/bootstrap_onboarding.py --base-url http://localhost:28400 --credentials-file 'D:\private\onboarding-qa.env' --apply
 ~~~
 
-Port 28090 additionally requires `--allow-official` and separate explicit
-deployment approval. The script is never invoked automatically when the
+Only disposable QA ports 28400 and 29190 are allowed by default. Port 28090 requires `--allow-official` and separate explicit deployment approval; all other ports (including the obsolete deployment's 18089) are refused. The private configuration must match the selected origin. The script is never invoked automatically when the
 application starts. It is safe to run again with the same private values:
 existing resources are checked and incompatible configuration is rejected rather
 than silently expanded. Existing users are never moved to the group or linked.

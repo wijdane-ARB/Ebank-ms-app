@@ -16,6 +16,10 @@ Projet académique réalisé individuellement par **Wijdane AARROUB** — Master
 
 ![Portail E-Bank](screenshots/academic-final-47d9ea8/angular-01-accueil.png)
 
+> **Candidat activation numérique sécurisée (branche locale `feature/secure-customer-onboarding`, non publiée).** La recette isolée des 13 services a validé l'inscription et l'activation Keycloak, le changement obligatoire du premier mot de passe, la propriété des comptes, le crédit, Kafka, l'association Telegram/MCP locale et la récupération après panne. L'application officielle sur `localhost:4200` et son issuer `localhost:28090` ne sont pas remplacés. Voir [protocole et démarrage QA](docs/SECURE_CUSTOMER_ONBOARDING.md) et [rapport de recette](docs/SECURE_ONBOARDING_VERIFICATION.md).
+
+![Inscription complète depuis le gestionnaire (recette fictive)](screenshots/secure-onboarding-qa-20261226/02a-onboarding-form.png)
+
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
@@ -35,7 +39,7 @@ Projet académique réalisé individuellement par **Wijdane AARROUB** — Master
 | --- | --- | --- |
 | Client | `CLIENT` | Consulter ses comptes, déposer une demande, suivre les décisions, associer Telegram et consulter ses notifications personnelles. |
 | Conseiller | `CONSEILLER` | Examiner les dossiers, accepter ou refuser avec motif, filtrer par période, consulter les statistiques et le délai moyen de traitement. |
-| Gestionnaire | `ADMIN` | Consulter le portefeuille, rechercher et trier les clients, créer des fiches clients et des comptes courants ou d'épargne. |
+| Gestionnaire | `ADMIN` | Consulter le portefeuille, rechercher et trier les clients, créer des fiches et des comptes. Candidat onboarding : inscription complète, activation numérique d'une fiche existante et états de provisionnement. |
 
 - **Dépôt multicanal** — formulaire Angular ou conversation Telegram via un véritable serveur MCP.
 - **Confirmation explicite** — récapitulatif avant enregistrement, référence unique, état initial `PENDING`. L'annulation avant confirmation ne crée aucun crédit.
@@ -94,6 +98,7 @@ flowchart LR
     GW --> CR
     GW --> N
     C --> H1
+    C -.->|Admin API limitée au groupe CLIENT - candidat| KC
     A --> H2
     A -->|Identité vérifiée| C
     CR -->|Identité vérifiée| C
@@ -236,7 +241,7 @@ Un seul processus de polling par token. Depuis l'espace client, créer un lien d
 2. Amal associe Telegram et soumet une seconde demande en confirmant explicitement la conversation.
 3. **Conseiller** consulte les deux dossiers, renseigne une décision et son motif, puis vérifie les indicateurs.
 4. Amal retrouve les décisions et notifications dans son espace. **Samir** ne peut pas accéder aux données d'Amal.
-5. **Gestionnaire** consulte le portefeuille, crée une fiche client et lui rattache un compte bancaire. Aucune identité Keycloak n'est créée automatiquement.
+5. **Gestionnaire** consulte le portefeuille et crée une fiche client, puis lui rattache un compte bancaire. Dans la version officielle actuelle, la création bancaire reste indépendante de Keycloak. Dans le candidat onboarding, le gestionnaire choisit explicitement une inscription complète ou active une fiche non liée ; la première connexion impose le changement du mot de passe. Aucun rapprochement automatique par nom ou e-mail.
 
 ```mermaid
 sequenceDiagram
@@ -317,6 +322,9 @@ Consulter le badge CI en haut de page pour l'état courant. Ne pas exécuter les
 | Document | Contenu |
 | --- | --- |
 | [Revue gestionnaire](docs/GESTIONNAIRE_VERIFICATION.md) | Authentification, administration et résultats de régression |
+| [Activation numérique sécurisée](docs/SECURE_CUSTOMER_ONBOARDING.md) | Architecture, provisionnement, configuration privée et recette |
+| [Rapport de recette onboarding](docs/SECURE_ONBOARDING_VERIFICATION.md) | Tests réels, résultats et limites du candidat non déployé |
+| [Bootstrap Keycloak](keycloak/ONBOARDING_BOOTSTRAP.md) | Délégation FGAP et compte de service limité |
 | [Audit de sécurité](docs/ADMIN_SECURITY_AUDIT.md) | Autorisations, tests et limites |
 | [Consolidation du déploiement](docs/DEPLOYMENT_CONSOLIDATION.md) | Sauvegardes, migration, vérification et retour arrière |
 | [Revue académique](docs/ACADEMIC_RELEASE_REVIEW.md) | Architecture finale, Kafka et notifications |
@@ -325,7 +333,7 @@ Consulter le badge CI en haut de page pour l'état courant. Ne pas exécuter les
 | [Durcissement du déploiement](DEPLOYMENT_HARDENING.md) | Isolation et contraintes de production |
 | [Galerie des captures](screenshots/README.md) | Index des preuves visuelles |
 
-**Périmètre :** démonstration académique locale. La création de fiches bancaires ne provisionne pas les comptes Keycloak, la pagination du répertoire gestionnaire est locale, et la configuration Kafka privilégie le laboratoire mono-broker. Une exploitation bancaire réelle nécessiterait notamment TLS, gestion de secrets dédiée, haute disponibilité, supervision, provisionnement d'identités, tests de charge, sécurité et conformité.
+**Périmètre :** démonstration académique locale. L'onboarding reste un candidat validé sur une pile QA séparée et désactivé par défaut ; sa mise en service officielle nécessite une décision et une procédure de sauvegarde/cutover distinctes. La pagination gestionnaire reste locale et Kafka privilégie le laboratoire mono-broker. Une exploitation bancaire réelle nécessiterait notamment TLS, politique et gestion de secrets dédiée, canal d'invitation sécurisé, haute disponibilité, supervision, tests de charge, sécurité et conformité.
 
 ---
 

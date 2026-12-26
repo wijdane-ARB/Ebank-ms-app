@@ -42,7 +42,7 @@ Si un identifiant est réservé par une autre identité, la procédure échoue s
 
 ## API
 
-Toutes ces routes exigent ADMIN au niveau Customer-Service, avec validation JWT issuer/audience et contrôles de rôle. Le Gateway conserve ses routes authentifiées ; aucun nouvel accès public.
+Toutes ces routes exigent ADMIN au niveau Customer-Service, avec validation JWT issuer/audience et contrôles de rôle. Le Gateway conserve ses routes authentifiées ; aucun nouvel accès public. Pour les deux POST d'inscription/activation uniquement, le délai de réponse est de 45 secondes (deux phases Keycloak bornées à 15 secondes chacune) ; les autres routes conservent le délai global de 10 secondes.
 
 | Méthode | Route | Données |
 |---|---|---|
@@ -54,7 +54,7 @@ Les chemins sans préfixe /api sont également validés par la sécurité du ser
 
 ## Recette reproductible (uniquement pile jetable)
 
-Le projet QA local utilise `ebank-secure-onboarding-qa`, `compose.onboarding.qa.yml` et les images historiques déjà vérifiées, plus les images candidates Customer-Service et Angular. Le fichier d'environnement privé QA doit fournir toutes les clés obligatoires de `.env.example`, avec valeurs aléatoires distinctes; ne jamais réutiliser un fichier d'environnement officiel ni publier de valeurs réelles. Adresses attendues : `EBANK_WEB_PORT=14400`, `EBANK_KEYCLOAK_PORT=28400`, `EBANK_FRONTEND_ORIGIN=http://localhost:14400`, `EBANK_KEYCLOAK_URL=http://localhost:28400`, `TELEGRAM_BOT_TOKEN=` (vide), `EBANK_ONBOARDING_ENABLED=true`, `EBANK_ONBOARDING_ADMIN_URL=http://keycloak:8080`, `EBANK_ONBOARDING_CLIENT_ID=ebank-customer-onboarding` et un `EBANK_ONBOARDING_CLIENT_SECRET` aléatoire distinct.
+Le projet QA local utilise `ebank-secure-onboarding-qa`, `compose.onboarding.qa.yml` et les images historiques déjà vérifiées, plus les images candidates Customer-Service, Gateway et Angular. Le fichier d'environnement privé QA doit fournir toutes les clés obligatoires de `.env.example`, avec valeurs aléatoires distinctes; ne jamais réutiliser un fichier d'environnement officiel ni publier de valeurs réelles. Adresses attendues : `EBANK_WEB_PORT=14400`, `EBANK_KEYCLOAK_PORT=28400`, `EBANK_FRONTEND_ORIGIN=http://localhost:14400`, `EBANK_KEYCLOAK_URL=http://localhost:28400`, `TELEGRAM_BOT_TOKEN=` (vide), `EBANK_ONBOARDING_ENABLED=true`, `EBANK_ONBOARDING_ADMIN_URL=http://keycloak:8080`, `EBANK_ONBOARDING_CLIENT_ID=ebank-customer-onboarding` et un `EBANK_ONBOARDING_CLIENT_SECRET` aléatoire distinct.
 
 L'opérateur utilise une copie fraîche, avec le projet et volumes dédiés, jamais les volumes de la pile officielle:
 
@@ -76,13 +76,14 @@ $env:EBANK_QA_PROJECT=$project
 $env:EBANK_QA_BASE='http://localhost:14400'
 $env:EBANK_QA_KEYCLOAK='http://localhost:28400'
 # NODE_PATH doit contenir playwright-core, EBANK_CHROMIUM peut désigner Edge.
+python tests/keycloak_onboarding_permissions.py --credentials-file "$qa\.env.qa"
 node tests/onboarding-e2e.cjs
 node ebank-angular/qa/onboarding-ui.cjs
 # Arrêter uniquement la pile de recette, sans suppression des volumes.
 docker compose @files stop
 ```
 
-Les images historiques référencées dans l'override QA sont celles déjà disponibles sur la machine de test ; ne pas les reconstruire ni écraser les tags utilisés par la pile officielle. Le bootstrap refuse le port officiel 28090 sauf autorisation opérateur séparée `--allow-official`. Le passage en production locale officielle nécessite une décision et des sauvegardes explicites ; aucun changement automatique de realm, d'issuer ou de configuration n'est effectué par le candidat.
+Les images historiques référencées dans l'override QA sont celles déjà disponibles sur la machine de test ; ne pas les reconstruire ni écraser les tags utilisés par la pile officielle. Le bootstrap refuse tout port autre que les ports de recette 28400/29190, ou le port officiel 28090 avec autorisation opérateur séparée `--allow-official`. L'origine doit correspondre exactement à celle déclarée dans le fichier privé. Le passage en production locale officielle nécessite une décision et des sauvegardes explicites ; aucun changement automatique de realm, d'issuer ou de configuration n'est effectué par le candidat.
 
 ## Limites et exploitation
 
