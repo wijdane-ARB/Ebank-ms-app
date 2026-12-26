@@ -50,6 +50,11 @@ services:
       <<: *identity
       HTTP_PORT: 8056
       EBANK_H2_URL: jdbc:h2:file:/data/customer
+      # Disabled by default. Operator must bootstrap the restricted Keycloak client first.
+      EBANK_ONBOARDING_ENABLED: ${EBANK_ONBOARDING_ENABLED:-false}
+      EBANK_ONBOARDING_ADMIN_URL: ${EBANK_ONBOARDING_ADMIN_URL:-http://keycloak:8080}
+      EBANK_ONBOARDING_CLIENT_ID: ${EBANK_ONBOARDING_CLIENT_ID:-ebank-customer-onboarding}
+      EBANK_ONBOARDING_CLIENT_SECRET: ${EBANK_ONBOARDING_CLIENT_SECRET:-}
     volumes: [customer-data:/data]
     depends_on:
       discovery: {condition: service_healthy}
