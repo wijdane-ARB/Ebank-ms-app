@@ -6,7 +6,30 @@ declare global {
   interface Window { EBANK_CONFIG?: Readonly<{keycloakUrl: string}> }
 }
 
-type BankRole = 'CLIENT' | 'CONSEILLER' | 'ADMIN';
+export type BankRole = 'CLIENT' | 'CONSEILLER' | 'ADMIN';
+
+// Home selection is deliberately deterministic, not an entitlement expansion.
+// A multi-role account may navigate to each explicitly granted workspace.
+const roleOrder: readonly BankRole[] = ['ADMIN','CONSEILLER','CLIENT'];
+const roleHomes: Record<BankRole,string> = {ADMIN:'/gestionnaire',CONSEILLER:'/conseiller',CLIENT:'/client'};
+const roleLabels: Record<BankRole,string> = {ADMIN:'Gestionnaire',CONSEILLER:'Conseiller',CLIENT:'Espace client'};
+
+export function primaryRole(roles: readonly string[]): BankRole|null {
+  return roleOrder.find(role => roles.includes(role)) ?? null;
+}
+
+export function homeForRoles(roles: readonly string[]): string {
+  const role=primaryRole(roles);
+  return role ? roleHomes[role] : '/acces-refuse';
+}
+
+export function workspaceLabel(roles: readonly string[], url: string): string {
+  const path=url.split(/[?#]/,1)[0];
+  const role=roleOrder.find(role => roles.includes(role) &&
+    (path===roleHomes[role] || path.startsWith(roleHomes[role]+'/')));
+  return role ? roleLabels[role] : 'Accès restreint';
+}
+
 
 @Injectable({providedIn:'root'})
 export class Auth {
@@ -40,10 +63,16 @@ export class Auth {
       catch { this.rejectSession(this.epoch); }
     };
     document.addEventListener('visibilitychange',checkExpiry);
-    window.addEventListener('pageshow',checkExpiry);
+    const checkRestore = (event: PageTransitionEvent) => {
+      // Never show a private snapshot restored from the browser's back/forward
+      // cache: its old token may still look valid after logout in another page.
+      if (event?.persisted && this.authenticated()) this.rejectSession(this.epoch);
+      else checkExpiry();
+    };
+    window.addEventListener('pageshow',checkRestore);
     this.destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange',checkExpiry);
-      window.removeEventListener('pageshow',checkExpiry);
+      window.removeEventListener('pageshow',checkRestore);
     });
     try {
       await this.client.init({
@@ -60,13 +89,14 @@ export class Auth {
 
   has(role: BankRole): boolean { return this.roles().includes(role); }
 
-  home(): string {
-    if (this.has('CONSEILLER')) return '/conseiller';
-    if (this.has('CLIENT')) return '/client';
-    return '/acces-refuse';
-  }
+  home(): string { return homeForRoles(this.roles()); }
+  hasWorkspace(): boolean { return primaryRole(this.roles()) !== null; }
 
   async login(): Promise<void> {
+    if (this.authenticated()) {
+      await this.injector.get(Router).navigateByUrl(this.home(),{replaceUrl:true});
+      return;
+    }
     try { await this.client.login({redirectUri: new URL('/',window.location.origin).href}); }
     catch { this.error.set('Connexion impossible pour le moment. Rechargez la page et réessayez.'); }
   }
@@ -159,4 +189,16 @@ export const guard = (role: BankRole): CanActivateFn => () => {
 export const accueil: CanActivateFn = () => {
   const auth = inject(Auth);
   return inject(Router).parseUrl(auth.authenticated() ? auth.home() : '/connexion');
+};
+
+
+// Public sign-in is never rendered within an authenticated shell.
+export const publicOnly: CanActivateFn = () => {
+  const auth=inject(Auth);
+  return !auth.authenticated() || inject(Router).parseUrl(auth.home());
+};
+
+// An unauthenticated visitor has no meaningful denial context.
+export const signedInOnly: CanActivateFn = () => {
+  return inject(Auth).authenticated() || inject(Router).parseUrl('/connexion');
 };

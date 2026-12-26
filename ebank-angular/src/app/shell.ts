@@ -1,6 +1,6 @@
 import {Component, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
-import {Auth} from './auth';
+import {Auth,workspaceLabel} from './auth';
 
 @Component({selector:'eb-root', imports:[RouterLink,RouterLinkActive,RouterOutlet], changeDetection: ChangeDetectionStrategy.Eager,
  template:`
@@ -13,14 +13,22 @@ import {Auth} from './auth';
       </a>
       @if (auth.authenticated()) {
         <nav class="bank-nav" aria-label="Navigation principale">
-          <span class="nav-label">ESPACE PERSONNEL</span>
+          @if (auth.has('ADMIN')) {
+            <span class="nav-label">ADMINISTRATION</span>
+            <a routerLink="/gestionnaire" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-grid" aria-hidden="true"></i>Administration</a>
+          }
           @if (auth.has('CLIENT')) {
+            <span class="nav-label">ESPACE PERSONNEL</span>
             <a routerLink="/client" routerLinkActive="active" [routerLinkActiveOptions]="{exact:true}" ariaCurrentWhenActive="page"><i class="nav-icon icon-grid" aria-hidden="true"></i>Mes comptes</a>
             <a routerLink="/client/credits" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-file" aria-hidden="true"></i>Mes crédits</a>
             <a routerLink="/client/telegram" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-chat" aria-hidden="true"></i>Telegram</a>
           }
           @if (auth.has('CONSEILLER')) {
+            <span class="nav-label">ESPACE CONSEILLER</span>
             <a routerLink="/conseiller" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-grid" aria-hidden="true"></i>Suivi conseiller</a>
+          }
+          @if (!auth.hasWorkspace()) {
+            <span class="nav-label">AUCUN ESPACE AUTORISÉ</span>
           }
         </nav>
         <div class="sidebar-bottom">
@@ -33,7 +41,7 @@ import {Auth} from './auth';
       <div class="topbar">
         <div class="workspace-label">
           <span class="topbar-home">E-Bank</span><span class="topbar-slash">/</span>
-          <strong>{{auth.authenticated() ? (auth.has('CONSEILLER') ? 'Conseiller' : 'Espace client') : 'Portail bancaire'}}</strong>
+          <strong>{{auth.authenticated() ? label() : 'Portail bancaire'}}</strong>
         </div>
         <div class="session">
           <button type="button" class="button theme-toggle" (click)="toggleTheme()" [attr.aria-label]="dark() ? 'Activer le mode clair' : 'Activer le mode sombre'" [attr.title]="dark() ? 'Mode clair' : 'Mode sombre'"><span class="theme-indicator" aria-hidden="true"></span>{{dark() ? 'Clair' : 'Sombre'}}</button>
@@ -60,6 +68,8 @@ import {Auth} from './auth';
 `})
 export class App {
   protected readonly auth = inject(Auth);
+  private readonly router = inject(Router);
+  protected label() { return workspaceLabel(this.auth.roles(),this.router.url); }
   protected readonly dark = signal(this.savedTheme());
   constructor() { this.applyTheme(); }
   private savedTheme(): boolean {
@@ -113,7 +123,15 @@ template:`
   <p class="eyebrow">Autorisation requise</p>
   <h1>Accès refusé</h1>
   <p>Votre compte ne dispose pas du rôle nécessaire pour ouvrir cet espace.</p>
-  <a class="button secondary" [routerLink]="auth.has('CLIENT') ? '/client' : auth.has('CONSEILLER') ? '/conseiller' : '/connexion'">Retour à mon espace</a>
+  @if (auth.hasWorkspace()) {
+    <a class="button secondary" [routerLink]="auth.home()">Retour à mon espace</a>
+  } @else {
+    <p>Ce compte n'est associé à aucun espace bancaire. Déconnectez-vous pour changer de compte.</p>
+    <button class="button secondary" type="button" (click)="logout()">Se déconnecter et changer de compte</button>
+  }
 </section>
 `})
-export class Denied { protected readonly auth = inject(Auth); }
+export class Denied {
+  protected readonly auth = inject(Auth);
+  protected logout() { void this.auth.logout(); }
+}
