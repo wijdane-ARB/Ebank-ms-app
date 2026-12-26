@@ -1,6 +1,8 @@
 package ma.enset.security.customerservice.service;
 
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,6 +17,10 @@ import java.util.*;
 
 @Component
 public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
+    private static final Logger LOG=LoggerFactory.getLogger(KeycloakOnboardingClient.class);
+    // A phase contains several verified Keycloak calls. The dedicated gateway
+    // onboarding POST routes allow 45 seconds; each independent phase is bounded.
+    private static final Duration PHASE_BUDGET=Duration.ofSeconds(15);
     private static final String REALM="ebank-realm";
     private static final String CLIENT_ID="ebank-customer-onboarding";
     private static final Set<String> BANK_ROLES=Set.of("CLIENT","CONSEILLER","ADMIN");
@@ -52,9 +58,12 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
     }
 
     @Override public String prepare(UUID operation,String username,String email,String name,String password) {
-        deadline.set(System.nanoTime()+Duration.ofSeconds(4).toNanos());
+        deadline.set(System.nanoTime()+PHASE_BUDGET.toNanos());
         try { return prepareWithinDeadline(operation,username,email,name,password); }
-        finally { deadline.remove(); }
+        catch(ResponseStatusException error) {
+            LOG.warn("Onboarding identity phase prepare failed: status={}",error.getStatusCode().value());
+            throw error;
+        } finally { deadline.remove(); }
     }
     private String prepareWithinDeadline(UUID operation,String username,String email,String name,String password) {
         String token=token();
@@ -86,9 +95,12 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
     }
 
     @Override public void enable(UUID operation,String subject,String username,String email) {
-        deadline.set(System.nanoTime()+Duration.ofSeconds(4).toNanos());
+        deadline.set(System.nanoTime()+PHASE_BUDGET.toNanos());
         try { enableWithinDeadline(operation,subject,username,email); }
-        finally {deadline.remove();}
+        catch(ResponseStatusException error) {
+            LOG.warn("Onboarding identity phase enable failed: status={}",error.getStatusCode().value());
+            throw error;
+        } finally {deadline.remove();}
     }
     private void enableWithinDeadline(UUID operation,String subject,String username,String email) {
         String token=token();
@@ -152,7 +164,7 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
         String form="grant_type=client_credentials&client_id="+encode(clientId)+"&client_secret="+encode(secret);
         var response=send(HttpRequest.newBuilder(base.resolve("/realms/"+REALM+"/protocol/openid-connect/token"))
             .timeout(remaining()).header("Content-Type","application/x-www-form-urlencoded")
-            .POST(HttpRequest.BodyPublishers.ofString(form)).build());
+            .POST(HttpRequest.BodyPublishers.ofString(form)).build(),"service-token");
         require(response,200);
         try {
             String token=json.readTree(response.body()).path("access_token").asText();
@@ -196,7 +208,7 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
                 .header("Authorization","Bearer "+token).header("Accept","application/json");
             if(body!=null) builder.header("Content-Type","application/json");
             return send(builder.method(method,body==null?HttpRequest.BodyPublishers.noBody():
-                HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build());
+                HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),callClass(method,path));
         } catch(ResponseStatusException e) {throw e;}
           catch(RuntimeException e) {throw unavailable();}
     }
@@ -204,13 +216,38 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
         Long end=deadline.get();
         if(end==null) throw unavailable();
         long nanos=end-System.nanoTime();
-        if(nanos<=0) throw unavailable();
+        if(nanos<=0) {
+            LOG.warn("Onboarding identity phase deadline exhausted");
+            throw unavailable();
+        }
         return Duration.ofNanos(nanos);
     }
-    private HttpResponse<String> send(HttpRequest req) {
-        try {return http.send(req,HttpResponse.BodyHandlers.ofString());}
-        catch(InterruptedException e) {Thread.currentThread().interrupt();throw unavailable();}
-        catch(Exception e) {throw unavailable();}
+    private static String callClass(String method,String path) {
+        // Never log the URI: searches contain usernames and user paths contain IDs.
+        if(method.equals("POST")) return "create-disabled";
+        if(method.equals("PUT")) return "enable-verified";
+        if(path.startsWith(USERS+"?")) return "exact-user-lookup";
+        if(path.endsWith("/role-mappings/realm/composite")) return "effective-realm-roles";
+        if(path.endsWith("/groups")) return "onboarding-group-membership";
+        return "verify-user";
+    }
+    private HttpResponse<String> send(HttpRequest req,String stage) {
+        try {
+            var response=http.send(req,HttpResponse.BodyHandlers.ofString());
+            if(response.statusCode()>=300)
+                LOG.warn("Onboarding identity call {} returned status={}",stage,response.statusCode());
+            return response;
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOG.warn("Onboarding identity call {} interrupted",stage);
+            throw unavailable();
+        } catch(HttpTimeoutException e) {
+            LOG.warn("Onboarding identity call {} timed out",stage);
+            throw unavailable();
+        } catch(Exception e) {
+            LOG.warn("Onboarding identity call {} transport failure",stage);
+            throw unavailable();
+        }
     }
     private static void require(HttpResponse<String> response,int status) {
         if(response.statusCode()!=status) throw unavailable();
