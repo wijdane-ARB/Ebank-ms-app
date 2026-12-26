@@ -51,3 +51,25 @@
 @media(max-width:1150px){.admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-balance,.admin-distribution{grid-column:1/-1}}
 @media(max-width:900px){.admin-distribution{display:block}.admin-meter{margin-top:1rem}.admin-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-filters .field:first-child{grid-column:1/-1}}
 @media(max-width:640px){.admin-money{font-size:2rem}.admin-number{font-size:1.8rem}.admin-summary{gap:.65rem}.admin-detail-grid{grid-template-columns:1fr}.admin-client small{font-size:.7rem}.admin-filters{grid-template-columns:1fr}.admin-summary .panel{padding:.85rem}.admin-pager>div{width:100%;justify-content:space-between}.admin-directory .table-scroll{overflow:visible}}
+
+.admin-access-options{display:grid;gap:.55rem;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;margin:0 0 1rem;min-width:0}
+.admin-access-options legend{font-size:.77rem;font-weight:760;color:var(--heading);margin-bottom:.55rem}
+.admin-access-option{display:flex;gap:.55rem;align-items:flex-start;padding:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer}
+.admin-access-option:has(input:checked){border-color:var(--primary);background:var(--soft)}
+.admin-access-option input{accent-color:var(--primary);margin:.23rem 0 0;flex:none}
+.admin-access-option strong,.admin-access-option small{display:block}
+.admin-access-option strong{color:var(--heading);font-size:.82rem}
+.admin-access-option small{font-size:.72rem;color:var(--muted);margin-top:.2rem}
+.admin-credential-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:1rem;margin-top:1rem}
+.secret-input{display:flex;align-items:center;gap:.45rem;min-width:0}
+.secret-input input{min-width:0;flex:1}
+.secret-input .button{white-space:normal;flex:none;font-size:.69rem;max-width:8rem}
+.admin-security-note{font-size:.77rem;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:.75rem;margin:1rem 0 .5rem}
+.admin-security-note strong{color:var(--heading)}
+.admin-digital{border:1px solid var(--line);padding:1rem;border-radius:12px;background:var(--surface-subtle);margin:0 0 1rem}
+.admin-digital .admin-form{margin:.8rem 0 0;background:var(--surface)}
+.admin-digital .admin-form .field input{background:var(--surface-subtle)}
+.admin-digital .section-title h3{margin:0}
+.admin-digital .status,.admin-directory .status{white-space:normal}
+@media(max-width:900px){.admin-credential-fields{grid-template-columns:1fr}}
+@media(max-width:640px){.admin-access-options{grid-template-columns:1fr}.secret-input{flex-wrap:wrap}.secret-input input{min-width:100%}.secret-input .button{max-width:none}}

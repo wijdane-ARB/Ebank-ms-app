@@ -44,10 +44,19 @@ export interface AdminCustomer { id:number; name:string; email:string }
 export interface AdminAccount extends Account { id:string; customerId:number; type:'CURRENT'|'SAVINGS' }
 export interface NewCustomer {name:string; email:string}
 export interface NewBankAccount {customerId:number; balance:string; type:AdminAccount['type']}
+
+export type DigitalAccessStatus='NOT_PROVISIONED'|'PENDING'|'ACTIVE'|'FAILED';
+export interface DigitalAccess { customerId:number; username:string|null; status:DigitalAccessStatus }
+export interface DigitalCredentials {username:string; temporaryPassword:string}
+export interface CustomerOnboarding extends NewCustomer,DigitalCredentials {requestId:string}
 @Injectable({providedIn:'root'})
 export class BankApi {
   private readonly http = inject(HttpClient);
 
+
+  adminDigitalAccess() { return firstValueFrom(this.http.get<DigitalAccess[]>('/api/customers/digital-access')); }
+  adminActivateCustomer(id:number,draft:DigitalCredentials) { return firstValueFrom(this.http.post<DigitalAccess>(`/api/customers/${id}/digital-access`,draft)); }
+  adminOnboardCustomer(draft:CustomerOnboarding) { return firstValueFrom(this.http.post<DigitalAccess>('/api/customers/onboarding',draft)); }
   adminCustomers() { return firstValueFrom(this.http.get<AdminCustomer[]>('/api/customers')); }
   adminCustomer(id:number) { return firstValueFrom(this.http.get<AdminCustomer>(`/api/customers/${id}`)); }
   adminAccounts() { return firstValueFrom(this.http.get<AdminAccount[]>('/api/accounts')); }
