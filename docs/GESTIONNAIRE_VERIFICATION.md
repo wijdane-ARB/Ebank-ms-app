@@ -32,9 +32,9 @@ Les valeurs financières sont calculées à partir de données autorisées. La c
 | Persistance H2 gestionnaire | PASS du 26/12 après nouvelle vérification bloquante : 3 fiches, 5 comptes, SHA-256 canonique identique avant/après redémarrage des deux services : `6f4e71d8aa37679040acf58febe5bb47e6b2fda14894fba8db718073b6eec274`. Aucun incident transitoire. Script `ebank-angular/qa/admin-persistence.cjs`. Premier essai immédiat non concluant, corrigé par comparaison canonique et attente bornée de la registration Eureka. |
 | Kafka, outbox et notification réelle | PASS : 7 scénarios (arrêts/reprises, replay exact, lag zéro, persistance après redémarrage) |
 | Tests JVM et Python | PASS 34 Java (2 tests PostgreSQL opt-in ignorés explicitement), 9 Python en conteneur hors réseau |
-| Telegram réel après consolidation | Non exécuté |
+| Telegram réel après consolidation | PASS : association sécurisée confirmée par la propriétaire, 1 vraie demande fictive 3 478,21 MAD/11 mois, 1 événement CREDIT_CREATED publié, visible client/conseiller, isolation 404 de Samir |
 | Répétition migration | PASS sur copies isolées restaurées : 3 crédits anciens + 10 finaux = 13 projetés, 9 notifications conservées ; transaction annulée, cible encore 10 |
-| Migration et bascule officielle sur 4200 | Non exécutées ; approbation et contrôles de fraîcheur nécessaires |
+| Migration et bascule officielle sur 4200 | PASS après approbation : 13 crédits et 9 notifications retrouvés par API sécurisée après redémarrage complet, 13 services sains, issuer 28090 inchangé |
 
 Les tests unitaires de session sont des tests avec adaptateur Keycloak simulé : les résultats ne constituent pas à eux seuls une preuve de session réelle. Les tests Python bot utilisent des données fictives et un bot API simulé, non un envoi Telegram externe. Les tests live doivent être exécutés séparément avec un environnement QA jetable et une configuration privée.
 
@@ -50,4 +50,8 @@ Pagination du répertoire côté client (API de liste existante). Aucun provisio
 
 La pile de test temporaire a été arrêtée sans supprimer les six volumes ou les conteneurs. Captures réelles du nouveau tableau de bord en mode clair/sombre/mobile, des parcours clients et conseillers et du test Kafka conservées dans le dossier privé D:\E-Bank-Gestionnaire-Test-Private-20261226. Les images contiennent uniquement des profils fictifs. Les sauvegardes privées des deux piles existantes ont été contrôlées par SHA-256 et inventaire d'archives. Restauration des dumps PostgreSQL testée sur une instance hors réseau. Les archives de volumes H2/Keycloak/Kafka ont été vérifiées par inventaire et hash, sans prétendre qu'une restauration exhaustive de chaque volume a été testée.
 
-La preuve vidéo et les tests Telegram réels du 25 décembre restent historiques. Le nouveau test utilise le même backend et un bot désactivé dans la pile jetable ; le vrai parcours externe Telegram doit être vérifié lors de la réassociation sécurisée après bascule.
+La preuve vidéo et les tests Telegram réels du 25 décembre restent historiques. Le nouveau test utilise le même backend et un bot désactivé dans la pile jetable ; le vrai parcours externe Telegram a ensuite été vérifié lors de la réassociation sécurisée et de la soumission fictive sur le portail officiel.
+
+Après approbation du 26 décembre : consolidation effectuée, ancien projet arrêté et sauvegardé ; 21 contrôles rôle rejoués sur le portail officiel 4200 avec succès. Les APIs d'Amal ont retourné 13 crédits et 9 notifications, celles de Samir 0/0. La propriétaire a confirmé l'association par code à usage unique. Le vrai bot a enregistré une seule demande fictive de 3 478,21 MAD sur 11 mois (PENDING), vérifiée en base, outbox publiée et historique client/conseiller. Le total final est 14 crédits, dont les 13 antérieurs préservés, et 9 notifications inchangées. Aucune décision supplémentaire.
+
+**Verdict du 26/12 après bascule : GO académique local et revue propriétaire ; NO-GO production.** Les conditions techniques de consolidation sont satisfaites. Le dépôt public reste inchangé jusqu'à décision de la propriétaire.

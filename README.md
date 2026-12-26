@@ -35,12 +35,11 @@ Créer une fiche bancaire **ne crée ni n'associe une identité Keycloak**.
 Les comptes sont rattachés à une fiche existante ; aucune suppression bancaire
 ni liaison d'identité automatique n'est fournie.
 
-Le port officiel visé est `http://localhost:4200`. La consolidation ne doit
+Le port officiel validé après consolidation le 26 décembre est `http://localhost:4200`. La consolidation ne doit
 pas modifier l'émetteur Keycloak de la base finale (port 28090), car la propriété
 d'un crédit et d'une notification dépend de l'émetteur et du sujet JWT.
-Les données historiques distinctes nécessitent une migration contrôlée,
-après sauvegarde vérifiée et approbation explicite ; ne pas supprimer les volumes.
-Voir [l'audit sécurité gestionnaire](docs/ADMIN_SECURITY_AUDIT.md).
+Les trois crédits historiques ont été migrés après sauvegardes vérifiées, contrôle des empreintes et approbation explicite. Les 13 crédits et 9 notifications ont été retrouvés après redémarrage intégral. L'ancien projet Compose est arrêté et reste récupérable ; ne pas supprimer les volumes.
+Voir [l'audit sécurité gestionnaire](docs/ADMIN_SECURITY_AUDIT.md) et [la consolidation](docs/DEPLOYMENT_CONSOLIDATION.md). La réassociation sécurisée d'Amal sur le vrai bot a réussi ; une nouvelle demande fictive en attente est confirmée (14 crédits au total, 9 notifications inchangées). Ne pas redémarrer le projet historique avec le même jeton.
 Les comptes et secrets de démonstration restent dans les fichiers d'environnement
 privés, jamais dans le dépôt. Les tests mutateurs sont réservés à la pile QA jetable,
 distincte de l'installation conservée.

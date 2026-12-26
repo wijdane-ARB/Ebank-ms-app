@@ -284,3 +284,49 @@ Empreinte SHA-256 de la proposition privée vérifiée avec ROLLBACK :
 Cette empreinte identifie la proposition examinée ; elle n'autorise aucune
 exécution réelle et doit être comparée à une nouvelle preuve de fraîcheur
 avant toute décision d'application.
+
+
+## Exécution autorisée le 26 décembre 2026 — mise à jour
+
+Après validation explicite de la propriétaire, le contrôle bloquant H2 a passé :
+3 clients et 5 comptes fictifs dans la pile QA, empreinte canonique SHA-256
+identique avant/après redémarrage des deux services. Les sauvegardes fraîches
+des deux installations ont été contrôlées par SHA-256 et inventaires d'archives.
+Les trois nouveaux dumps PostgreSQL ont réellement été restaurés dans la pile
+de revue hors réseau et correspondaient aux empreintes approuvées. Le SQL
+privé approuvé (SHA-256 `7c7f736545f6554f6e1fe1871ea08ec6aec6701059fc30264be2e601bd952a57`)
+a été appliqué en transaction à la seule base finale, après vérification des
+empreintes. Résultat avant nouveau test Telegram : 13 demandes, 9 notifications
+inchangées, aucun événement historique artificiellement créé.
+
+La bascule vers http://localhost:4200 est effective. Keycloak conserve son
+issuer http://localhost:28090/realms/ebank-realm. Les seuls champs client modifiés
+sont les redirectUris, webOrigins et post.logout.redirect.uris nécessaires au
+nouveau portail. Les 13 services, les six volumes finaux, et le conteneur
+d'initialisation Kafka (code 0) ont été vérifiés après arrêt/démarrage complet
+de la pile E-Bank, sans redémarrer le moteur Docker Desktop des autres projets.
+Les empreintes des 13 crédits, 9 notifications, outbox, associations et grants
+étaient inchangées après le redémarrage. Les 21 contrôles navigateur réels des
+quatre comptes ont été rejoués sur 4200 avec succès.
+
+La configuration privée officielle et les lanceurs protégés sont disponibles
+localement dans `D:\E-Bank-Cutover-Private-20261226\official-config`.
+Démarrage/arrêt conservant tous les volumes :
+
+~~~powershell
+& 'D:\E-Bank-Cutover-Private-20261226\official-config\Start-Ebank.ps1'
+& 'D:\E-Bank-Cutover-Private-20261226\official-config\Stop-Ebank.ps1'
+~~~
+
+L'ancien projet est arrêté et conservé en sauvegarde récupérable. La pile QA
+jetable est arrêtée sans suppression de volumes. Le vrai bot est configuré
+uniquement dans la pile officielle. Amal a confirmé personnellement le code de
+liaison à usage unique dans le portail officiel ; le statut Compte associé
+a été observé. Une nouvelle demande de démonstration de 3 478,21 MAD sur 11 mois
+a été confirmée via le vrai bot Telegram et le MCP, puis vérifiée dans PostgreSQL
+(une seule ligne TELEGRAM/PENDING), avec un événement CREDIT_CREATED publié
+via l'outbox. Le même dossier est visible par Amal et le conseiller et inaccessible
+à Samir (HTTP 404). Le total final est 14 crédits (13 historiques préservés +
+1 nouvelle demande fictive), 9 notifications inchangées. La nouvelle demande
+reste en attente, sans décision ni notification artificielle. Aucun secret, sauvegarde privée ni SQL nominatif ne figure
+dans ce dépôt. Aucun push ni merge n'a été effectué.
