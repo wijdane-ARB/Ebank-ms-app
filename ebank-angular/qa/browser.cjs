@@ -9,6 +9,8 @@ const {chromium} = require('playwright-core');
 if (process.env.EBANK_QA_DEMO !== 'true') throw new Error('Use EBANK_QA_DEMO=true only with the disposable demonstration stack.');
 const web = new URL(process.env.EBANK_QA_BASE || 'http://localhost:4200');
 if (web.protocol !== 'http:' || web.hostname !== 'localhost' || web.pathname !== '/') throw new Error('Expected the local demonstration origin (http://localhost:<port>/).');
+const keycloak = new URL(process.env.EBANK_QA_KEYCLOAK || 'http://localhost:28090');
+if (keycloak.protocol !== 'http:' || keycloak.hostname !== 'localhost' || keycloak.pathname !== '/' || !keycloak.port || keycloak.username || keycloak.password || keycloak.search || keycloak.hash) throw new Error('Expected a local Keycloak origin.');
 const passwords = [
   process.env.EBANK_AMAL_PASSWORD, process.env.EBANK_SAMIR_PASSWORD, process.env.EBANK_CONSEILLER_PASSWORD
 ];
@@ -28,7 +30,7 @@ async function login(page, user, password, image) {
   if (image) await safeScreenshot(page,'angular-01-accueil');
   const authRequest = page.waitForRequest(r => {
     const u = new URL(r.url());
-    return u.hostname === 'localhost' && u.pathname.endsWith('/openid-connect/auth') &&
+    return u.origin === keycloak.origin && u.pathname.endsWith('/openid-connect/auth') &&
       u.searchParams.get('response_type') === 'code' && u.searchParams.get('code_challenge_method') === 'S256' &&
       (u.searchParams.get('code_challenge') ?? '').length > 25;
   });
@@ -42,7 +44,7 @@ async function login(page, user, password, image) {
     const req = r.request();
     const u = new URL(req.url());
     const form = new URLSearchParams(req.postData() ?? '');
-    return u.hostname==='localhost' && u.pathname.endsWith('/openid-connect/token') && req.method()==='POST' &&
+    return u.origin===keycloak.origin && u.pathname.endsWith('/openid-connect/token') && req.method()==='POST' &&
       form.get('grant_type') === 'authorization_code' &&
       (form.get('code_verifier') ?? '').length > 25;
   });
@@ -161,16 +163,21 @@ async function run() {
     check('Indicateurs, filtre de date, motifs obligatoires, acceptation et refus en lecture seule');
     // Additional infrastructure views when running the controlled native lab.
     if (process.env.EBANK_QA_INFRA === 'true') {
+      const localInfra = name => {
+        const value = new URL(process.env[name]);
+        if (value.protocol !== 'http:' || value.hostname !== 'localhost' || !value.port || value.username || value.password) throw new Error('Explicit local infrastructure origin required: '+name);
+        return value;
+      };
       const infra = await browser.newPage({viewport:{width:1440,height:1000}});
-      await infra.goto('http://localhost:8761/',{waitUntil:'domcontentloaded'});
+      await infra.goto(localInfra('EBANK_QA_DISCOVERY').href,{waitUntil:'domcontentloaded'});
       await visible(infra.getByText('CREDIT-SERVICE',{exact:true}).first());
       await safeScreenshot(infra,'infra-01-eureka');
-      await infra.goto('http://localhost:8058/swagger-ui/index.html',{waitUntil:'domcontentloaded'});
+      await infra.goto(new URL('/swagger-ui/index.html',localInfra('EBANK_QA_CREDIT')).href,{waitUntil:'domcontentloaded'});
       await visible(infra.getByText('/api/credits',{exact:true}).first());
       await safeScreenshot(infra,'infra-02-swagger');
       check('Eureka et documentation Swagger affichés dans le navigateur');
       if (process.env.KC_BOOTSTRAP_ADMIN_USERNAME && process.env.KC_BOOTSTRAP_ADMIN_PASSWORD) {
-        await infra.goto('http://localhost:18089/admin/master/console/#/ebank-realm/roles',{waitUntil:'domcontentloaded'});
+        await infra.goto(new URL('/admin/master/console/#/ebank-realm/roles',keycloak).href,{waitUntil:'domcontentloaded'});
         await infra.locator('#username').fill(process.env.KC_BOOTSTRAP_ADMIN_USERNAME);
         await infra.locator('#password').fill(process.env.KC_BOOTSTRAP_ADMIN_PASSWORD);
         await infra.locator('#kc-login').click();
