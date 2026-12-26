@@ -147,7 +147,23 @@ def bootstrap(api, values):
     check(role_set(mappings.get("realmMappings", [])) == {"CLIENT"} and
           not mappings.get("clientMappings"), "Onboarding group grants other privileges")
     defaults = api.a("GET", "/roles/default-roles-" + REALM + "/composites")
-    check(not role_set(defaults) & {"CLIENT", "ADMIN", "CONSEILLER"}, "Business role in global defaults")
+    # Global defaults also apply to newly created users. Walk nested composites
+    # and allow only standard realm roles and roles belonging to Keycloak's
+    # self-service account client; reject delegated or administrative roles.
+    acct = single(api.a("GET", "/clients?clientId=account"), "account", "clientId")
+    check(acct, "Built-in account client unavailable")
+    pending, visited = list(defaults), set()
+    while pending:
+        item = pending.pop()
+        rid = item["id"]
+        if rid in visited:
+            continue
+        visited.add(rid)
+        check((item.get("clientRole") is True and item.get("containerId") == acct["id"]) or
+              (item.get("clientRole") is False and item.get("name") in {"offline_access", "uma_authorization"}),
+              "Unexpected inherited role in global defaults")
+        if item.get("composite"):
+            pending.extend(api.a("GET", "/roles-by-id/" + rid + "/composites"))
     # An operator could previously have inserted a privileged member. Fail
     # closed rather than exposing that identity to the group-scoped credential.
     rm = single(api.a("GET", "/clients?clientId=realm-management"), "realm-management", "clientId")
@@ -230,10 +246,11 @@ def bootstrap(api, values):
     perm = single(api.a("GET", authz + "/permission/scope"), PERMISSION)
     if perm is None:
         api.a("POST", authz + "/permission/scope", dict(name=PERMISSION, resourceType="Groups",
-              scopes=sorted(scopes), resources=[gid], policies=[POLICY]), 201)
+              scopes=sorted(scopes), resources=[gid], policies=[POLICY], logic="POSITIVE", decisionStrategy="UNANIMOUS"), 201)
         perm = single(api.a("GET", authz + "/permission/scope"), PERMISSION)
     check(perm, "Group permission unavailable")
     full = api.a("GET", authz + "/permission/scope/" + perm["id"])
+    check(full.get("logic") == "POSITIVE" and full.get("decisionStrategy") == "UNANIMOUS", "Unexpected FGAP permission polarity")
     # The FGAP REST API exposes assigned scopes/resources and policies through
     # these separate read endpoints; verify exact scope names and exact resource
     # group ID (the policy resource name is that group's UUID).
@@ -270,9 +287,12 @@ def main():
     check(url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1"} and url.port
           and not url.username and not url.path.rstrip("/") and not url.params and not url.query and not url.fragment,
           "Operator bootstrap must target an explicit local loopback Keycloak port")
-    check(url.port != 28090 or args.allow_official, "Official port requires separate explicit approval")
+    check((url.port in {28400, 29190} and not args.allow_official) or (url.port == 28090 and args.allow_official),
+          "Only dedicated QA ports, or separately approved official port 28090, are allowed")
     values = dict(line.split("=", 1) for line in args.credentials_file.read_text(encoding="utf-8-sig").splitlines()
                   if "=" in line and not line.startswith("#"))
+    check(values.get("EBANK_KEYCLOAK_URL", "").rstrip("/") == args.base_url.rstrip("/"),
+          "Private configuration does not match the explicitly selected Keycloak origin")
     bootstrap(API(args.base_url, values), values)
 
 
