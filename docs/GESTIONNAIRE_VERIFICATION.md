@@ -29,7 +29,7 @@ Les valeurs financières sont calculées à partir de données autorisées. La c
 | Parcours réel navigateur 4 comptes | PASS : 21 contrôles login PKCE, routes, rafraîchissement, accès refusés, retour, déconnexion/back, thème/mobile |
 | Administration réelle | PASS : 5 scénarios, notamment création client et compte épargne, accès inter-rôle refusés et affichage mobile |
 | Régression Angular client/conseiller | PASS : 4 scénarios (soumission double, récapitulatif, isolation, statistiques/filtres, décisions) |
-| Persistance H2 gestionnaire | Après redémarrage des deux services : 3 fiches et 5 comptes ; fiche et compte épargne de test présents, HTTP 200. Le premier contrôle immédiat du fingerprint avait échoué ; aucun PASS strict de fingerprint H2 revendiqué. |
+| Persistance H2 gestionnaire | PASS du 26/12 après nouvelle vérification bloquante : 3 fiches, 5 comptes, SHA-256 canonique identique avant/après redémarrage des deux services : `6f4e71d8aa37679040acf58febe5bb47e6b2fda14894fba8db718073b6eec274`. Aucun incident transitoire. Script `ebank-angular/qa/admin-persistence.cjs`. Premier essai immédiat non concluant, corrigé par comparaison canonique et attente bornée de la registration Eureka. |
 | Kafka, outbox et notification réelle | PASS : 7 scénarios (arrêts/reprises, replay exact, lag zéro, persistance après redémarrage) |
 | Tests JVM et Python | PASS 34 Java (2 tests PostgreSQL opt-in ignorés explicitement), 9 Python en conteneur hors réseau |
 | Telegram réel après consolidation | Non exécuté |
