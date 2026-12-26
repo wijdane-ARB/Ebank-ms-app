@@ -1,0 +1,48 @@
+# Disposable onboarding regression only. Use project ebank-secure-onboarding-qa, fresh credentials, ports 14400/28400, and dedicated volumes. Never apply to the official project.
+services:
+  discovery:
+    image: ebank-discovery-final:source
+  customer:
+    image: ebank-customer-onboarding-review:20261226
+  ebank-service:
+    image: ebank-accounts-final:source
+  credit-service:
+    image: ebank-credit-final:source
+  gateway:
+    image: ebank-gateway-final:source
+  notification-service:
+    image: ebank-notification-final:source
+  mcp-server:
+    image: ebank-mcp-final:source
+  telegram-bot:
+    image: ebank-telegram-final:source
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+    networks: !override [mcp-plane]
+  angular:
+    image: ebank-angular:secure-onboarding-review-20261226
+networks:
+  services:
+    ipam:
+      config: [{subnet: 10.90.80.0/24}]
+  credit-db:
+    ipam:
+      config: [{subnet: 10.90.81.0/24}]
+  mcp-plane:
+    ipam:
+      config: [{subnet: 10.90.82.0/24}]
+  web:
+    ipam:
+      config: [{subnet: 10.90.83.0/24}]
+  edge:
+    ipam:
+      config: [{subnet: 10.90.84.0/24}]
+  telegram-egress:
+    ipam:
+      config: [{subnet: 10.90.85.0/24}]
+  event-plane:
+    ipam:
+      config: [{subnet: 10.90.86.0/24}]
+  notification-db:
+    ipam:
+      config: [{subnet: 10.90.87.0/24}]
