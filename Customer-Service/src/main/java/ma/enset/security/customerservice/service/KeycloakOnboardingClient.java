@@ -16,6 +16,8 @@ import java.util.*;
 @Component
 public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
     private static final String REALM="ebank-realm";
+    private static final String CLIENT_ID="ebank-customer-onboarding";
+    private static final Set<String> BANK_ROLES=Set.of("CLIENT","CONSEILLER","ADMIN");
     private static final String MARKER="ebankOnboardingOperation";
     private static final String GROUP="/ebank-onboarding-customers";
     private static final String USERS="/admin/realms/"+REALM+"/users";
@@ -45,7 +47,7 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
             origin.getUserInfo()!=null || origin.getQuery()!=null || origin.getFragment()!=null ||
             !origin.getPath().endsWith("/realms/"+REALM))
             throw new IllegalArgumentException("Invalid onboarding issuer configuration");
-        if(enabled && (clientId.isBlank() || secret.isBlank() || clientId.equals("ebank-angular")))
+        if(enabled && (!CLIENT_ID.equals(clientId) || secret.isBlank()))
             throw new IllegalArgumentException("Missing dedicated onboarding client configuration");
     }
 
@@ -161,6 +163,24 @@ public class KeycloakOnboardingClient implements OnboardingIdentityProvider {
             // refuse an accidental realm/issuer/client mismatch before using it.
             if(!issuer.equals(claims.path("iss").asText()) || !clientId.equals(claims.path("azp").asText()))
                 throw unavailable();
+            String adminAudience=issuer.substring(0,issuer.length()-("/realms/"+REALM).length())+"/admin/realms/"+REALM;
+            JsonNode audience=claims.path("aud");
+            Set<String> audiences=new HashSet<>();
+            if(audience.isString()) audiences.add(audience.asText());
+            else if(audience.isArray()) {
+                for(JsonNode item:audience) {
+                    if(!item.isString()) throw unavailable();
+                    audiences.add(item.asText());
+                }
+            }
+            if(!audiences.contains(adminAudience) || audiences.contains("ebank-api")) throw unavailable();
+            if(!Arrays.asList(claims.path("scope").asText().split(" +")).contains("kc-admin-api")) throw unavailable();
+            JsonNode management=claims.path("resource_access").path("realm-management").path("roles");
+            if(!management.isArray() || management.size()!=1 || !"query-users".equals(management.get(0).asText()))
+                throw unavailable();
+            JsonNode realmRoles=claims.path("realm_access").path("roles");
+            if(!realmRoles.isMissingNode() && !realmRoles.isArray()) throw unavailable();
+            for(JsonNode role:realmRoles) if(!role.isString() || BANK_ROLES.contains(role.asText())) throw unavailable();
             return token;
         } catch(RuntimeException e) { throw unavailable(); }
     }

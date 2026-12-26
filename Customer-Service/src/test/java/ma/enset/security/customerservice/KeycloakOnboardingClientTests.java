@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.*;
 
 class KeycloakOnboardingClientTests {
     private static final String ISSUER="https://fixture.example.invalid/realms/ebank-realm";
-    private static final String CLIENT="fixture-onboarder";
+    private static final String CLIENT="ebank-customer-onboarding";
+    private static final String ADMIN_AUD="https://fixture.example.invalid/admin/realms/ebank-realm";
     private static final String EMAIL="fixture@example.invalid";
     private static final String USER="fixture-user";
     private static final String PASS="Fictional-Strong-123";
@@ -30,6 +31,9 @@ class KeycloakOnboardingClientTests {
         volatile UUID marker;
         volatile boolean enabled,exists,createConflict,extraRole;
         volatile String issuer=ISSUER;
+        volatile Object audience=List.of(ADMIN_AUD);
+        volatile String scope="kc-admin-api";
+        volatile List<String> management=List.of("query-users"), realmRoles=List.of();
         volatile JsonNode creation;
         Provider() throws Exception {
             server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -42,7 +46,9 @@ class KeycloakOnboardingClientTests {
             try {
                 String path=e.getRequestURI().getPath(),method=e.getRequestMethod();
                 if(path.equals("/realms/ebank-realm/protocol/openid-connect/token") && method.equals("POST")) {
-                    String payload=Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(Map.of("iss",issuer,"azp",CLIENT)));
+                    String payload=Base64.getUrlEncoder().withoutPadding().encodeToString(JSON.writeValueAsBytes(Map.of("iss",issuer,"azp",CLIENT,"aud",audience,"scope",scope,
+                        "resource_access",Map.of("realm-management",Map.of("roles",management)),
+                        "realm_access",Map.of("roles",realmRoles))));
                     respond(e,200,Map.of("access_token","fixture."+payload+".fictional"));return;
                 }
                 if(!e.getRequestHeaders().getFirst("Authorization").startsWith("Bearer fixture.")){respond(e,401,null);return;}
@@ -117,6 +123,28 @@ class KeycloakOnboardingClientTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
             assertThat(p.creates.get()).isEqualTo(1);
             assertThat(p.enables.get()).isZero();
+        }
+    }
+    @Test void refusesCredentialScopeDriftBeforeAnyAdminApiMutation() throws Exception {
+        try(Provider p=new Provider()){
+            p.audience=List.of(ADMIN_AUD,"ebank-api");
+            assertThatThrownBy(()->p.client().prepare(UUID.randomUUID(),USER,EMAIL,"Test Fixture",PASS))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            p.audience=List.of("wrong-audience");
+            assertThatThrownBy(()->p.client().prepare(UUID.randomUUID(),USER,EMAIL,"Test Fixture",PASS))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            p.audience=ADMIN_AUD;p.management=List.of("query-users","manage-users");
+            assertThatThrownBy(()->p.client().prepare(UUID.randomUUID(),USER,EMAIL,"Test Fixture",PASS))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            p.management=List.of("query-users");p.scope="profile";
+            assertThatThrownBy(()->p.client().prepare(UUID.randomUUID(),USER,EMAIL,"Test Fixture",PASS))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            p.scope="kc-admin-api";p.realmRoles=List.of("ADMIN");
+            assertThatThrownBy(()->p.client().prepare(UUID.randomUUID(),USER,EMAIL,"Test Fixture",PASS))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("503");
+            assertThat(p.creates.get()).isZero();
+            assertThatThrownBy(()->new KeycloakOnboardingClient(JSON,true,"http://127.0.0.1:8080","wrong-client","fixture-secret",ISSUER))
+                .isInstanceOf(IllegalArgumentException.class);
         }
     }
     @Test void wrongIssuerAndUnexpectedRoleCannotEnable() throws Exception {
