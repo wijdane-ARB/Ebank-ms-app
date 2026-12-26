@@ -7,7 +7,7 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {chromium} = require('../ebank-angular/node_modules/playwright-core');
 
-const WEB = (process.env.EBANK_QA_BASE||'http://localhost:14300/').replace(/\/$/,'');
+const WEB = (process.env.EBANK_QA_BASE||'http://localhost:4200/').replace(/\/$/,'');
 const KC = (process.env.EBANK_QA_KEYCLOAK||'http://localhost:28090').replace(/\/$/,'');
 const ISSUER = KC + '/realms/ebank-realm';
 const PROJECT = process.env.EBANK_QA_PROJECT;

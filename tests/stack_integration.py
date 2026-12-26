@@ -13,11 +13,27 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-KC = "http://localhost:18089/realms/ebank-realm/protocol/openid-connect"
-GATEWAY = "http://localhost:9999"
-CREDIT = "http://localhost:8058"
-MCP = "http://localhost:8062/mcp"
-REDIRECT = "http://localhost:4200/"
+def loopback_origin(name, default=None):
+    value = os.getenv(name, default)
+    if not value:
+        raise SystemExit(f"Explicit disposable lab URL required: {name}")
+    parsed = urlparse(value)
+    if (parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1")
+            or parsed.path not in ("", "/") or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or not parsed.port):
+        raise SystemExit(f"Only a loopback HTTP origin is allowed: {name}")
+    return value.rstrip("/")
+
+
+# This legacy native-lab test needs explicit local internal ports for MCP and credit.
+# Do not expose internal services in the final hardened Docker deployment for this test.
+WEB = loopback_origin("EBANK_QA_BASE", "http://localhost:4200")
+KC_ORIGIN = loopback_origin("EBANK_QA_KEYCLOAK", "http://localhost:28090")
+KC = KC_ORIGIN + "/realms/ebank-realm/protocol/openid-connect"
+GATEWAY = WEB
+CREDIT = loopback_origin("EBANK_QA_CREDIT")
+MCP = loopback_origin("EBANK_QA_MCP") + "/mcp"
+REDIRECT = WEB + "/"
 
 
 class LoginForm(HTMLParser):
@@ -41,7 +57,7 @@ def password_token(name):
         form.feed(auth.text)
         assert auth.status_code == 200 and form.action, "formulaire Keycloak absent"
         url = urljoin(KC, form.action)
-        assert urlparse(url).netloc == "localhost:18089", "action du formulaire non locale"
+        assert urlparse(url).scheme == urlparse(KC_ORIGIN).scheme and urlparse(url).netloc == urlparse(KC_ORIGIN).netloc, "action du formulaire non locale"
         # Match browser treatment of Secure cookies on literal localhost.
         # Reapply only cookies returned by this verified local endpoint, to itself.
         cookies = "; ".join(c.name + "=" + c.value for c in http.cookies.jar)
@@ -50,7 +66,7 @@ def password_token(name):
             "username":name,"password":os.environ[f"EBANK_{name.upper()}_PASSWORD"]})
         assert auth.status_code in (302, 303), f"login démo {name} refusé ({auth.status_code})"
         location = urlparse(auth.headers["location"])
-        assert location.netloc == "localhost:4200", "redirection de démo incorrecte"
+        assert location.scheme == urlparse(WEB).scheme and location.netloc == urlparse(WEB).netloc, "redirection de démo incorrecte"
         result = parse_qs(location.query)
         assert result["state"] == [state] and len(result["code"]) == 1
         token = http.post(KC + "/token", data={"client_id":"ebank-angular","grant_type":"authorization_code",

@@ -1,0 +1,141 @@
+
+<header class="page-heading">
+  <div><p class="eyebrow">Administration bancaire</p><h1>Espace gestionnaire</h1>
+    <p>Consultez le portefeuille de clients et gérez leurs comptes bancaires.</p>
+  </div>
+  <button type="button" class="button secondary" (click)="load()" [disabled]="loading() || sending()">Actualiser</button>
+</header>
+@if (loading()) {<p class="message" role="status">Chargement du portefeuille bancaire…</p>}
+@if (error()) {<p class="message error" role="alert">{{error()}}</p>}
+@if (message()) {<p class="message success" role="status">{{message()}}</p>}
+
+@if (ready()) {
+  <section class="admin-summary" aria-label="Indicateurs de gestion">
+    <article class="panel admin-balance">
+      <p class="eyebrow">Encours global</p>
+      <h2>Solde total des comptes</h2><p class="admin-money" data-testid="admin-total-balance">{{total()}}</p>
+      <small>Somme des soldes disponibles en MAD.</small>
+    </article>
+    <article class="panel admin-metric">
+      <span class="square-icon" aria-hidden="true"><i class="nav-icon icon-grid"></i></span>
+      <h2>Total clients</h2><p class="admin-number" data-testid="admin-customer-count">{{customers().length}}</p>
+      <small>Fiches bancaires enregistrées</small>
+    </article>
+    <article class="panel admin-metric">
+      <span class="square-icon" aria-hidden="true"><i class="nav-icon icon-card"></i></span>
+      <h2>Total comptes</h2><p class="admin-number" data-testid="admin-account-count">{{accounts().length}}</p>
+      <small>Comptes courants et épargne</small>
+    </article>
+    <article class="panel admin-distribution">
+      <h2>Répartition des comptes</h2><p class="muted">Par type de compte bancaire.</p>
+      <div class="admin-meter" aria-hidden="true"><i [style.width.%]="chartShare(currentCount())"></i><i [style.width.%]="chartShare(savingsCount())"></i></div>
+      <dl class="admin-legend">
+        <div><dt><i aria-hidden="true"></i>Courants</dt><dd>{{currentCount()}}</dd></div>
+        <div><dt><i aria-hidden="true"></i>Épargne</dt><dd>{{savingsCount()}}</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <section class="panel admin-directory" aria-labelledby="directory-title">
+    <div class="section-title">
+      <div><h2 id="directory-title">Répertoire des clients</h2><p class="muted">Recherchez et sélectionnez une fiche bancaire.</p></div>
+      <button type="button" class="button" (click)="openCustomer()" [disabled]="sending()">Nouveau client</button>
+    </div>
+    @if (createCustomer()) {
+      <form (ngSubmit)="reviewCustomer()" class="admin-form" novalidate>
+        <h3>Créer une fiche bancaire</h3>
+        <p class="muted">Cette opération n'inscrit pas le client dans Keycloak et ne lui donne aucun accès au portail. L'association d'identité relève d'un processus séparé et vérifié.</p>
+        @if (validation()) {<p class="message error" role="alert">{{validation()}}</p>}
+        <div class="grid-two">
+          <div class="field"><label for="admin-name">Nom du client</label><input id="admin-name" name="clientName" maxlength="120" autocomplete="off" [(ngModel)]="newName" required></div>
+          <div class="field"><label for="admin-email">Adresse e-mail</label><input id="admin-email" name="clientEmail" type="email" maxlength="254" autocomplete="off" [(ngModel)]="newEmail" required></div>
+        </div>
+        <div class="actions"><button type="submit" class="button" [disabled]="sending()">Vérifier la fiche</button><button type="button" class="button secondary" (click)="closeForms()">Annuler</button></div>
+      </form>
+    }
+    <div class="admin-filters">
+      <div class="field"><label for="customer-search">Rechercher un client</label><input id="customer-search" type="search" maxlength="254" placeholder="Nom, e-mail ou numéro" [ngModel]="query()" (ngModelChange)="setQuery($event)"></div>
+      <div class="field"><label for="account-filter">Type de portefeuille</label><select id="account-filter" [ngModel]="filter()" (ngModelChange)="setFilter($event)">
+        <option value="ALL">Tous les clients</option><option value="CURRENT">Compte courant</option><option value="SAVINGS">Compte épargne</option><option value="NONE">Sans compte</option>
+      </select></div>
+      <div class="field"><label for="directory-sort">Trier par</label><select id="directory-sort" [ngModel]="sort()" (ngModelChange)="setSort($event)">
+        <option value="name">Nom (A–Z)</option><option value="name-desc">Nom (Z–A)</option><option value="id">Identifiant</option><option value="accounts">Nombre de comptes</option>
+      </select></div>
+    </div>
+    @if (directory().length===0) {<div class="empty-state" role="status">Aucun client ne correspond à cette recherche.</div>}
+    @else {
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Liste des clients">
+        <table class="responsive-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Client</th><th scope="col">Identifiant</th><th scope="col">Comptes</th><th scope="col">Solde total</th><th scope="col"><span class="admin-visually-hidden">Actions</span></th></tr></thead>
+          <tbody role="rowgroup">@for (client of pageRows();track client.id) {
+            <tr role="row" [class.admin-selected]="selectedId()===client.id">
+              <th scope="row" role="rowheader"><div class="admin-client"><span class="admin-avatar" aria-hidden="true">{{client.name.slice(0,1).toUpperCase()}}</span><span><strong>{{client.name}}</strong><small>{{client.email}}</small></span></div></th>
+              <td role="cell" data-label="Identifiant">#{{client.id}}</td>
+              <td role="cell" data-label="Comptes">{{countFor(client.id)}}</td>
+              <td role="cell" data-label="Solde total">{{balanceFor(client.id)}}</td>
+              <td role="cell" data-label="Action"><button type="button" class="button secondary small" [disabled]="sending()" [attr.aria-label]="'Ouvrir la fiche de '+client.name" (click)="choose(client.id)">Voir la fiche</button></td>
+            </tr>
+          }</tbody>
+        </table>
+      </div>
+      <nav class="admin-pager" aria-label="Pagination des clients">
+        <span role="status" class="muted">{{directory().length}} client(s) · Page {{page()+1}} / {{pageCount()}}</span>
+        <div><button type="button" class="button secondary small" [disabled]="page()===0" (click)="goPage(page()-1)">Précédent</button>
+        <button type="button" class="button secondary small" [disabled]="page()+1>=pageCount()" (click)="goPage(page()+1)">Suivant</button></div>
+      </nav>
+    }
+  </section>
+
+  @if (selected(); as client) {
+    <section class="panel admin-detail" aria-labelledby="detail-title">
+      <div class="section-title">
+        <div><p class="eyebrow">Client #{{client.id}}</p><h2 id="detail-title">Fiche client</h2><p class="muted">{{client.name}} · {{client.email}}</p></div>
+        <button type="button" class="button" (click)="openAccount()" [disabled]="sending()">Nouveau compte</button>
+      </div>
+      <dl class="admin-detail-grid"><div><dt>Nombre de comptes</dt><dd>{{selectedAccounts().length}}</dd></div>
+        <div><dt>Solde du portefeuille</dt><dd>{{selectedTotal()}}</dd></div></dl>
+      @if (createAccount()) {
+        <form (ngSubmit)="reviewAccount()" class="admin-form" novalidate>
+          <h3>Créer un compte bancaire</h3><p class="muted">Le nouveau compte sera rattaché uniquement à {{client.name}} (client #{{client.id}}).</p>
+          @if (validation()) {<p class="message error" role="alert">{{validation()}}</p>}
+          <div class="grid-two">
+            <div class="field"><label for="admin-account-type">Type de compte</label><select id="admin-account-type" name="accountType" [(ngModel)]="accountType"><option value="CURRENT">Compte courant</option><option value="SAVINGS">Compte épargne</option></select></div>
+            <div class="field"><label for="admin-account-balance">Solde initial (MAD)</label><input id="admin-account-balance" name="openingBalance" inputmode="decimal" maxlength="16" [(ngModel)]="openingBalance" required aria-describedby="admin-balance-help">
+            <small id="admin-balance-help">Montant positif ou nul, deux décimales au maximum.</small></div>
+          </div>
+          <div class="actions"><button type="submit" class="button" [disabled]="sending()">Vérifier le compte</button><button type="button" class="button secondary" (click)="closeForms()">Annuler</button></div>
+        </form>
+      }
+      @if (selectedAccounts().length===0) {<p class="empty-state">Aucun compte bancaire associé à cette fiche.</p>}
+      @else {
+        <div class="table-scroll" role="region" aria-label="Comptes du client" tabindex="0">
+          <table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col">Numéro de compte</th><th scope="col">Type</th><th scope="col">Date d'ouverture</th><th scope="col">Solde</th></tr></thead>
+            <tbody role="rowgroup">@for (account of selectedAccounts();track account.id) {
+              <tr role="row"><th scope="row" role="rowheader" class="reference">{{account.id}}</th>
+                <td role="cell" data-label="Type">{{accountLabel(account.type)}}</td>
+                <td role="cell" data-label="Date d'ouverture">{{dateTime(account.createdAt)}}</td>
+                <td role="cell" data-label="Solde">{{money(account.balance)}}</td></tr>
+            }</tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else {
+    <section class="panel admin-detail"><h2>Fiche client</h2><p class="muted">Sélectionnez un client dans le répertoire pour consulter ses comptes et créer un nouveau compte.</p></section>
+  }
+  <p class="privacy-note"><span class="status-dot" aria-hidden="true"></span> Accès réservé à la gestion administrative. Les crédits, décisions et notifications relèvent des espaces dédiés.</p>
+}
+
+<dialog #reviewDialog class="admin-dialog" aria-labelledby="review-title" (cancel)="closeReview($event)">
+  <h2 id="review-title">Confirmer la création</h2>
+  @if (review(); as item) {
+    @if (item.kind === 'customer') {
+      <p class="muted">Vérifiez les informations de la nouvelle fiche. Aucun compte de connexion n'est créé.</p>
+      <dl class="summary"><div><dt>Nom</dt><dd>{{item.draft.name}}</dd></div><div><dt>E-mail</dt><dd>{{item.draft.email}}</dd></div></dl>
+    } @else {
+      <p class="muted">Vérifiez le titulaire et le solde d'ouverture.</p>
+      <dl class="summary"><div><dt>Client</dt><dd>{{item.customerName}} (#{{item.draft.customerId}})</dd></div><div><dt>Type de compte</dt><dd>{{accountLabel(item.draft.type)}}</dd></div><div><dt>Solde initial</dt><dd>{{money(item.draft.balance)}}</dd></div></dl>
+    }
+  }
+  <div class="actions"><button type="button" class="button secondary" autofocus [disabled]="sending()" (click)="closeReview()">Annuler</button><button type="button" class="button" [disabled]="sending() || !review()" (click)="confirm()">{{sending() ? 'Création en cours…' : 'Confirmer la création'}}</button></div>
+</dialog>

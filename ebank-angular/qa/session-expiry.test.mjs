@@ -7,7 +7,7 @@ import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
 
 function harness(roles=['CLIENT'], {navigation = true} = {}) {
-  let adapter, completeNavigation;
+  let adapter, completeNavigation, auth;
   const navigations=[];
   const callbacks=new Map();
   class Keycloak {
@@ -36,12 +36,14 @@ function harness(roles=['CLIENT'], {navigation = true} = {}) {
     read.set=v=>{value=v;};
     return read;
   }
-  const router = {navigateByUrl(path, options) {
+  const router = {parseUrl:path=>path,navigateByUrl(path, options) {
     navigations.push({path,replace:options.replaceUrl});
     return new Promise(resolve => {completeNavigation = () => resolve(navigation);});
   }};
   const context = vm.createContext({
-    Keycloak, signal, inject:()=>({get:()=>router,onDestroy:()=>{}}), Injector:class{}, Router:class{}, DestroyRef:class{},
+    Keycloak, signal, inject:token=> token.name==='Auth' ? auth : token.name==='Router' ? router :
+      ({get:()=>router,onDestroy:()=>{}}),
+    Injector:class Injector{}, Router:class Router{}, DestroyRef:class DestroyRef{},
     window:{location:{origin:'http://localhost'},addEventListener:(name,callback)=>callbacks.set(name,callback)},
     document:{baseURI:'http://localhost/',addEventListener:(name,callback)=>callbacks.set(name,callback)},
     URL, JSON, Error, Object, console,
@@ -52,9 +54,9 @@ function harness(roles=['CLIENT'], {navigation = true} = {}) {
     .replace(/^import .+;$/gm,'')
     .replace(/^@Injectable\(.+\)$/m,'')
     .replace(/^export /gm,'');
-  vm.runInContext(stripTypeScriptTypes(source)+'\nthis.Auth=Auth;',context);
-  const auth=new context.Auth();
-  return {auth,adapter,navigations,callbacks,finish:()=>completeNavigation?.()};
+  vm.runInContext(stripTypeScriptTypes(source)+'\nObject.assign(this,{Auth,guard,accueil,publicOnly,signedInOnly,workspaceLabel});',context);
+  auth=new context.Auth();
+  return {auth,adapter,navigations,callbacks,guards:context,finish:()=>completeNavigation?.()};
 }
 
 function checkCleared(auth) {
@@ -64,8 +66,8 @@ function checkCleared(auth) {
   assert.equal(auth.roles().length,0);
 }
 
-test('client and advisor role routes remain distinct; role and identity loaded on successful init', async () => {
-  for (const [role,path] of [['CLIENT','/client'],['CONSEILLER','/conseiller']]) {
+test('client, advisor and admin role routes remain distinct; role and identity loaded on successful init', async () => {
+  for (const [role,path] of [['CLIENT','/client'],['CONSEILLER','/conseiller'],['ADMIN','/gestionnaire']]) {
     const {auth}=harness([role]);
     await auth.init();
     assert.equal(auth.home(),path);
@@ -143,4 +145,67 @@ test('returning to an inactive or restored tab checks expiry even when its timer
     checkCleared(auth);
     assert.equal(auth.sessionBlocked(),true);
   }
+});
+
+
+test('primary role has deterministic priority independent of JWT role order; explicit grants only', async () => {
+  for (const roles of [['CLIENT','CONSEILLER','ADMIN'],['ADMIN','CLIENT','CONSEILLER']]) {
+    const {auth,guards}=harness(roles);
+    await auth.init();
+    assert.equal(auth.home(),'/gestionnaire');
+    assert.equal(guards.accueil(),'/gestionnaire');
+    for(const role of ['CLIENT','CONSEILLER','ADMIN']) assert.equal(guards.guard(role)(),true);
+    assert.equal(guards.workspaceLabel(auth.roles(),'/client/credits?view=1'),'Espace client');
+    assert.equal(guards.workspaceLabel(auth.roles(),'/gestionnaire'),'Gestionnaire');
+    assert.equal(guards.workspaceLabel(auth.roles(),'/conseiller'),'Conseiller');
+  }
+  const advisorClient=harness(['CLIENT','CONSEILLER']);
+  await advisorClient.auth.init();
+  assert.equal(advisorClient.auth.home(),'/conseiller');
+  assert.equal(advisorClient.guards.guard('ADMIN')(),'/acces-refuse');
+});
+
+test('all authenticated roles are redirected away from public login; denial is accessible without a loop', async () => {
+  for(const [role,path] of [['CLIENT','/client'],['CONSEILLER','/conseiller'],['ADMIN','/gestionnaire'],['fictional-unsupported','/acces-refuse']]) {
+    const {auth,guards}=harness([role]);
+    await auth.init();
+    assert.equal(guards.publicOnly(),path);
+    assert.equal(guards.signedInOnly(),true);
+    assert.equal(guards.accueil(),path);
+    assert.equal(auth.hasWorkspace(),role!=='fictional-unsupported');
+    for(const other of ['CLIENT','CONSEILLER','ADMIN']) assert.equal(guards.guard(other)(),other===role?true:'/acces-refuse');
+    assert.equal(guards.workspaceLabel(auth.roles(),'/acces-refuse'),'Accès restreint');
+  }
+});
+
+test('anonymous root and denied routes lead to login, private routes fail closed', async () => {
+  const {auth,adapter,guards}=harness();
+  adapter.authenticated=false;
+  await auth.init();
+  assert.equal(auth.authenticated(),false);
+  assert.equal(guards.accueil(),'/connexion');
+  assert.equal(guards.publicOnly(),true);
+  assert.equal(guards.signedInOnly(),'/connexion');
+  for (const role of ['CLIENT','CONSEILLER','ADMIN']) assert.equal(guards.guard(role)(),'/connexion');
+});
+
+test('a persisted authenticated back-forward-cache snapshot is invalidated even before token expiry', async () => {
+  const {auth,adapter,callbacks,finish}=harness(['ADMIN']);
+  await auth.init();
+  adapter.expired=false;
+  callbacks.get('pageshow')({persisted:true});
+  checkCleared(auth);
+  assert.equal(auth.sessionBlocked(),true);
+  finish();
+});
+
+test('logout from unsupported-role denial clears identity and reaches anonymous login', async () => {
+  const {auth,guards,finish}=harness(['default-roles-ebank-realm']);
+  await auth.init();
+  assert.equal(auth.home(),'/acces-refuse');
+  await auth.logout();
+  checkCleared(auth);
+  assert.equal(guards.publicOnly(),true);
+  assert.equal(guards.signedInOnly(),'/connexion');
+  finish();
 });

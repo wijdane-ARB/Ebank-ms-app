@@ -9,6 +9,41 @@ Tout est limité à une démonstration locale avec des identités fictives.
 
 Le [PDF officiel, Projet E-Bank - Suite et Version Finale](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details) de Pr. Mohamed YOUSSFI (échéance : **27 décembre 2026, 23 h 59**) impose Kafka et un service Notifications en plus du parcours Angular / Telegram via MCP. Le candidat final ajoute ces composants au parcours historique validé en 302340b. Voir [la revue académique](docs/ACADEMIC_RELEASE_REVIEW.md). Le rendu sur Classroom reste à vérifier séparément.
 
+## Révision gestionnaire et authentification (branche candidate)
+
+Cette branche `feature/gestionnaire-auth-improvements` prolonge la version académique
+déjà validée le 25 décembre, sans affaiblir les contrôles d'autorisation côté serveur,
+les migrations de base, ni les données de l'installation existante. La validation du
+candidat et la consolidation des deux déploiements sont des opérations distinctes.
+La validation historique ci-dessus ne constitue pas une validation de cette révision.
+
+| Rôle Keycloak | Accueil Angular | Fonctions autorisées |
+| --- | --- | --- |
+| CLIENT | `/client` | Comptes et crédits propres, Telegram, notifications personnelles |
+| CONSEILLER | `/conseiller` | Consultation et décisions de crédit, statistiques et filtres |
+| ADMIN | `/gestionnaire` | Répertoire client, création de fiches et de comptes, synthèse du portefeuille |
+
+La priorité d'accueil d'un utilisateur multirôle est ADMIN, puis CONSEILLER,
+puis CLIENT. Chaque route exige tout de même son rôle explicite. Une identité
+authentifiée sans rôle reconnu reste sur une page neutre de refus avec déconnexion.
+Un utilisateur authentifié n'affiche plus le portail public dans son tableau de bord.
+
+Le gestionnaire utilise les véritables API du Gateway (`/api/customers` et
+`/api/accounts`). Les indicateurs sont calculés à partir des résultats autorisés ;
+la recherche, le tri et la pagination sont locaux pour ce jeu de démonstration.
+Créer une fiche bancaire **ne crée ni n'associe une identité Keycloak**.
+Les comptes sont rattachés à une fiche existante ; aucune suppression bancaire
+ni liaison d'identité automatique n'est fournie.
+
+Le port officiel validé après consolidation le 26 décembre est `http://localhost:4200`. La consolidation ne doit
+pas modifier l'émetteur Keycloak de la base finale (port 28090), car la propriété
+d'un crédit et d'une notification dépend de l'émetteur et du sujet JWT.
+Les trois crédits historiques ont été migrés après sauvegardes vérifiées, contrôle des empreintes et approbation explicite. Les 13 crédits et 9 notifications ont été retrouvés après redémarrage intégral. L'ancien projet Compose est arrêté et reste récupérable ; ne pas supprimer les volumes.
+Voir [l'audit sécurité gestionnaire](docs/ADMIN_SECURITY_AUDIT.md) et [la consolidation](docs/DEPLOYMENT_CONSOLIDATION.md). La réassociation sécurisée d'Amal sur le vrai bot a réussi ; une nouvelle demande fictive en attente est confirmée (14 crédits au total, 9 notifications inchangées). Ne pas redémarrer le projet historique avec le même jeton.
+Les comptes et secrets de démonstration restent dans les fichiers d'environnement
+privés, jamais dans le dépôt. Les tests mutateurs sont réservés à la pile QA jetable,
+distincte de l'installation conservée.
+
 ## Aperçu du portail final
 
 ![Accueil E-Bank — interface finale validée sous Docker](screenshots/academic-final-47d9ea8/angular-01-accueil.png)

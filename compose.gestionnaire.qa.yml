@@ -1,0 +1,49 @@
+# Isolated disposable review stack only. Apply after compose.hardening.yml and compose.qa.yml.
+# Never use this override for ebank-lab or ebank-academic-final-qa2.
+services:
+  discovery:
+    image: ebank-discovery-final:source
+  customer:
+    image: ebank-customer-final:source
+  ebank-service:
+    image: ebank-accounts-final:source
+  credit-service:
+    image: ebank-credit-final:source
+  gateway:
+    image: ebank-gateway-final:source
+  notification-service:
+    image: ebank-notification-final:source
+  mcp-server:
+    image: ebank-mcp-final:source
+  telegram-bot:
+    image: ebank-telegram-final:source
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+    networks: !override [mcp-plane]
+  angular:
+    image: ebank-angular-gestionnaire-review:20261226
+networks:
+  services:
+    ipam:
+      config: [{subnet: 10.90.60.0/24}]
+  credit-db:
+    ipam:
+      config: [{subnet: 10.90.61.0/24}]
+  mcp-plane:
+    ipam:
+      config: [{subnet: 10.90.62.0/24}]
+  web:
+    ipam:
+      config: [{subnet: 10.90.63.0/24}]
+  edge:
+    ipam:
+      config: [{subnet: 10.90.64.0/24}]
+  telegram-egress:
+    ipam:
+      config: [{subnet: 10.90.65.0/24}]
+  event-plane:
+    ipam:
+      config: [{subnet: 10.90.66.0/24}]
+  notification-db:
+    ipam:
+      config: [{subnet: 10.90.67.0/24}]

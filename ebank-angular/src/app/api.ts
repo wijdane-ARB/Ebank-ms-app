@@ -39,9 +39,21 @@ export interface LinkInfo {status:'LINKED'|'PENDING'|'UNLINKED'; telegramUserId?
 export interface LinkChallenge {deepLink:string; expiresAt:string}
 export interface CreditDraft {amount:string; durationMonths:number}
 
+
+export interface AdminCustomer { id:number; name:string; email:string }
+export interface AdminAccount extends Account { id:string; customerId:number; type:'CURRENT'|'SAVINGS' }
+export interface NewCustomer {name:string; email:string}
+export interface NewBankAccount {customerId:number; balance:string; type:AdminAccount['type']}
 @Injectable({providedIn:'root'})
 export class BankApi {
   private readonly http = inject(HttpClient);
+
+  adminCustomers() { return firstValueFrom(this.http.get<AdminCustomer[]>('/api/customers')); }
+  adminCustomer(id:number) { return firstValueFrom(this.http.get<AdminCustomer>(`/api/customers/${id}`)); }
+  adminAccounts() { return firstValueFrom(this.http.get<AdminAccount[]>('/api/accounts')); }
+  adminCustomerAccounts(id:number) { return firstValueFrom(this.http.get<AdminAccount[]>(`/api/accounts/customer/${id}`)); }
+  adminCreateCustomer(draft:NewCustomer) { return firstValueFrom(this.http.post<AdminCustomer>('/api/customers',draft)); }
+  adminCreateAccount(draft:NewBankAccount) { return firstValueFrom(this.http.post<AdminAccount>('/api/accounts',draft)); }
   customer() { return firstValueFrom(this.http.get<Customer>('/api/customers/me')); }
   accounts() { return firstValueFrom(this.http.get<Account[]>('/api/accounts')); }
   credits() { return firstValueFrom(this.http.get<Credit[]>('/api/credits')); }
