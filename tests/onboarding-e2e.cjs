@@ -31,8 +31,9 @@ function preflight(){
     assert.ok(mounts.some(m=>m.Type==='volume'&&m.Name===project+'_'+volume));
   }
   docker(['exec',idFor('telegram-bot'),'python','-c',"import os; assert not os.environ.get('TELEGRAM_BOT_TOKEN')"]);
-  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('customer')]),'ebank-customer-onboarding-review:20261226');
+  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('customer')]),'ebank-customer-onboarding-review:20261226-v2');
   assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('angular')]),'ebank-angular:secure-onboarding-review-20261226');
+  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('gateway')]),'ebank-gateway-onboarding-review:20261226');
 }
 async function api(token,method,path,data,expected=200,extra={}){
   assert.ok(path.startsWith('/api/')||path.startsWith('/customers/'));
@@ -118,6 +119,7 @@ async function run(){
     const draft=onboarding(username);
     // UI selectors correspond to the real administration form, not a simulated one.
     await button(admin.page,'Nouveau client').click();
+    await shot(admin.page,'02a-onboarding-form');
     await admin.page.getByLabel('Nom du client',{exact:true}).fill(draft.name);
     await admin.page.getByLabel('Adresse e-mail',{exact:true}).fill(draft.email);
     await admin.page.locator('#digital-username').fill(username);
@@ -125,13 +127,27 @@ async function run(){
     await button(admin.page,'Vérifier la fiche').click();
     const creating=admin.page.waitForResponse(r=>new URL(r.url()).pathname==='/api/customers/onboarding'&&r.request().method()==='POST',{timeout:60000});
     await button(admin.page,'Confirmer la création').click();
-    const cr=await creating;console.log('Onboarding HTTP '+cr.status());assert.equal(cr.status(),201);
-    const request=cr.request().postDataJSON();const customer=await cr.json();
+    let cr=await creating;console.log('Onboarding HTTP '+cr.status());
+    const request=cr.request().postDataJSON();
+    if([503,504].includes(cr.status())) {
+      // A slow/uncertain first call is retried only through the UI's same-operation
+      // recovery; never use a new request ID or a changed initial password.
+      await admin.page.locator('dialog').waitFor({state:'hidden'});
+      const retryButton=button(admin.page,"Reprendre l'inscription");
+      try {await retryButton.waitFor({timeout:10000});} catch {await button(admin.page,'Actualiser').click();}
+      await retryButton.click();
+      const retry=admin.page.waitForResponse(r=>new URL(r.url()).pathname==='/api/customers/onboarding'&&r.request().method()==='POST',{timeout:60000});
+      await button(admin.page,'Confirmer la création').click();cr=await retry;
+      assert.equal(cr.request().postDataJSON().requestId,request.requestId);
+      console.log('Idempotent browser retry HTTP '+cr.status());
+    }
+    assert.equal(cr.status(),201);const customer=await cr.json();
     assert.equal(customer.status,'ACTIVE');assert.equal(customer.username,username);
     const cid=customer.customerId;assert.ok(cid);
     assert.equal((await customers(admin.token)).length,before.length+1);
     await admin.page.getByRole('heading',{name:'Fiche client'}).waitFor();
     await admin.page.locator('dialog').waitFor({state:'hidden'});
+    await admin.page.getByTestId('selected-digital-status').filter({hasText:/^Activé$/}).waitFor();
     await shot(admin.page,'02-customer-activated');
     await admin.page.getByRole('button',{name:/mode sombre/i}).click();
     await admin.page.setViewportSize({width:390,height:844});
@@ -236,6 +252,7 @@ async function run(){
     const ar=await activation;console.log('Activation HTTP '+ar.status());assert.equal(ar.status(),201);
     assert.equal((await ar.json()).status,'ACTIVE');
     await admin.page.locator('dialog').waitFor({state:'hidden'});
+    await admin.page.getByTestId('selected-digital-status').filter({hasText:/^Activé$/}).waitFor();
     await shot(admin.page,'10-existing-customer-activated');
     pass('existing unlinked customer receives actual CLIENT identity through dashboard without duplicate banking record');
     stage='service failure and retry';

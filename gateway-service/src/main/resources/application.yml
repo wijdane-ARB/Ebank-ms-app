@@ -7,6 +7,19 @@ spring:
             connect-timeout: 3000
             response-timeout: 10s
           routes:
+            # Digital onboarding uses two bounded identity-provider phases. Only
+            # the two administrative POST paths get an extended response budget;
+            # existing banking routes retain the global ten-second timeout.
+            - id: customer-onboarding
+              order: -10
+              uri: ${EBANK_CUSTOMER_ROUTE:lb://CUSTOMER-SERVICE}
+              predicates:
+                - Path=/customers/onboarding,/customers/*/digital-access,/api/customers/onboarding,/api/customers/*/digital-access
+                - Method=POST
+              metadata:
+                response-timeout: 45000
+              filters:
+                - RemoveRequestHeader=X-Ebank-Service-Key
             - id: customers
               uri: ${EBANK_CUSTOMER_ROUTE:lb://CUSTOMER-SERVICE}
               predicates:

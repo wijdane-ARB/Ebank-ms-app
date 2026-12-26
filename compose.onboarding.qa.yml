@@ -3,13 +3,13 @@ services:
   discovery:
     image: ebank-discovery-final:source
   customer:
-    image: ebank-customer-onboarding-review:20261226
+    image: ebank-customer-onboarding-review:20261226-v2
   ebank-service:
     image: ebank-accounts-final:source
   credit-service:
     image: ebank-credit-final:source
   gateway:
-    image: ebank-gateway-final:source
+    image: ebank-gateway-onboarding-review:20261226
   notification-service:
     image: ebank-notification-final:source
   mcp-server:
