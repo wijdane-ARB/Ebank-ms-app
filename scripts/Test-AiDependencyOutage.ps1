@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$EnvFile)
+param([Parameter(Mandatory=$true)][string]$EnvFile,[ValidateSet("All","Mcp","Ollama")][string]$Phase="All")
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $qaRoot='D:\E-Bank-Spring-AI-QA-20261227'
@@ -36,6 +36,7 @@ $original=$env:EBANK_OLLAMA_URL
 if($original -ne 'http://host.docker.internal:11434'){throw 'Unexpected baseline Ollama endpoint'}
 $mcp=Scoped 'mcp-server';$agent=Scoped 'ai-agent-service'
 # Real dependency is stopped; restore in finally even if browser assertion fails.
+if($Phase -in @("All","Mcp")){
 try {
     docker stop --timeout 15 $mcp | Out-Null
     if($LASTEXITCODE){throw 'Scoped MCP stop failed'}
@@ -45,7 +46,9 @@ try {
     if($LASTEXITCODE){throw 'Scoped MCP restore failed'}
     Health $mcp
 }
+}
 # Real connection failure for this agent only: use an unserved local host port, never stop global Ollama.
+if($Phase -in @("All","Ollama")){
 $probe=Test-NetConnection -ComputerName '127.0.0.1' -Port 11999 -InformationLevel Quiet -WarningAction SilentlyContinue
 if($probe){throw 'Refuse outage test: local test port already serves traffic'}
 try {
@@ -61,4 +64,5 @@ try {
     if($LASTEXITCODE){throw 'Scoped local provider restore failed'}
     Health (Scoped 'ai-agent-service')
 }
-Write-Host 'PASS both actual outages restored; only candidate services affected.'
+}
+Write-Host ('PASS selected actual outage(s) restored; only candidate services affected: '+$Phase)
