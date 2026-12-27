@@ -298,6 +298,80 @@ class AgentContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.committed), 1)
         self.assertEqual([action for action, _ in self.calls], ["chat", "confirm"])
 
+
+    async def test_classic_chain_and_status_work_during_ai_outage(self):
+        self.failure = "chat"
+        await self.bot.handle(message("mes demandes"))
+        self.assertEqual(self.telegram.sent[-1][1], AI_UNAVAILABLE)
+        self.assertNotIn(WHO, self.bot.ai_dialogues)
+        requests_before = len(self.calls)
+
+        # The same linked person can still submit through the deterministic
+        # classic flow: no call to the unavailable AI transport is needed.
+        await self.bot.handle(message("/credit"))
+        await self.bot.handle(message("50"))
+        await self.bot.handle(message("12"))
+        confirm, cancel = [key["callback_data"] for key in self.telegram.sent[-1][2][0]]
+        await self.bot.handle(callback(confirm, OTHER))
+        self.assertEqual(self.credit.grants, [])
+        await self.bot.handle(callback(confirm))
+        self.assertIn("CR-DEMO", self.telegram.sent[-1][1])
+        await self.bot.handle(callback(confirm))
+        self.assertEqual(self.telegram.sent[-1][1], EXPIRED)
+        self.assertEqual(len(self.credit.grants), 1)
+        self.assertEqual(self.credit.grants[0][0], WHO)
+        self.assertEqual(self.mcp.calls, [("submit_credit_request", {"grant": "fictional"})])
+
+        await self.bot.handle(message("/status"))
+        await self.bot.handle(message("/status CR-DEMO"))
+        self.assertEqual(self.mcp.calls[-2:], [
+            ("list_my_credit_requests", {"telegramUserId": WHO}),
+            ("get_credit_request_status", {"reference": "CR-DEMO", "telegramUserId": WHO}),
+        ])
+        self.assertEqual(len(self.calls), requests_before)
+
+        await self.bot.handle(message("/credit"))
+        await self.bot.handle(message("60"))
+        await self.bot.handle(message("13"))
+        confirm2, _ = [key["callback_data"] for key in self.telegram.sent[-1][2][0]]
+        await self.bot.handle(message("/cancel"))
+        await self.bot.handle(callback(confirm2))
+        self.assertEqual(self.telegram.sent[-1][1], EXPIRED)
+        self.assertEqual(len(self.credit.grants), 1)
+        self.assertEqual(len(self.calls), requests_before)
+
+        self.failure = None
+        await self.bot.handle(message("mes demandes"))
+        self.assertEqual(self.calls[-1][0], "chat")
+        self.assertEqual(self.calls[-1][1]["telegramUserId"], WHO)
+        self.assertEqual(self.telegram.sent[-1][1], "Historique fictif.")
+
+    async def test_cross_mode_callbacks_do_not_cross_or_revive_drafts(self):
+        previous_ai, _ = await self.offer()
+        await self.bot.handle(message("/credit"))
+        await self.bot.handle(message("50"))
+        await self.bot.handle(message("12"))
+        classic, _ = [key["callback_data"] for key in self.telegram.sent[-1][2][0]]
+        # A previous mode's callback must not alter the current mode.
+        await self.bot.handle(callback(previous_ai))
+        self.assertEqual(self.telegram.sent[-1][1], EXPIRED)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.bot.dialogues[WHO].phase, "confirm")
+        # Free text in classic confirmation phase cannot switch to AI.
+        await self.bot.handle(message("mes demandes"))
+        self.assertEqual(len(self.calls), 1)
+        await self.bot.handle(message("/cancel"))
+        current_ai, _ = await self.offer()
+        await self.bot.handle(callback(classic))
+        await self.bot.handle(callback(previous_ai))
+        self.assertEqual(self.committed, set())
+        self.assertEqual(self.credit.grants, [])
+        self.assertEqual(self.mcp.calls, [])
+        self.assertIn(WHO, self.bot.ai_dialogues)
+        await self.bot.handle(callback(current_ai))
+        self.assertEqual(len(self.committed), 1)
+        self.assertEqual([action for action, _ in self.calls], ["chat", "chat", "confirm"])
+
     async def test_no_agent_backward_compatible_and_url_validation(self):
         legacy = Bot(self.telegram, self.credit, self.mcp)
         await legacy.handle(message("mes comptes"))

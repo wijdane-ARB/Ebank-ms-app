@@ -354,4 +354,66 @@ class ConversationServiceTest {
         assertEquals("over180s",AiDiagnostics.validity(A,clock.instant()));
         assertEquals("1-15s",AiDiagnostics.validity(new Actor("fiction","CLIENT","fiction",null,null,clock.instant().plusSeconds(10)),clock.instant()));
     }
+
+    @Test void informationalCreditProcessIsGroundedAndNeverStartsDraft(){
+        behavior=c->fail("process help must not call a model or banking tool");
+        for(String query:List.of("Comment fonctionne une demande de crédit ?","Comment faire une demande de crédit de 1250 DH sur 6 mois ?",
+                "Quelles sont les étapes d'une demande de crédit ?","Peux-tu m'expliquer le processus de crédit ?",
+                "Je veux comprendre comment se passe une demande de crédit.","C'est quoi une demande de crédit ?",
+                "How does a loan request work?","How do I apply for a loan of 1250 MAD for 6 months?",
+                "Could you explain the loan application process?","I want to know how to apply for a loan")){
+            var seen=CreditIntent.inspect(query);
+            assertFalse(seen.newRequest(),query);assertNull(seen.complete(),query);
+            Reply reply=service.chat(A,SESSION,query);
+            assertEquals("OK",reply.status(),query);assertNull(reply.pending());assertNull(reply.data());
+            assertTrue(reply.reply().contains("PENDING"),query);
+            assertTrue(reply.reply().contains("conseiller")||reply.reply().contains("advisor"),query);
+            assertFalse(reply.reply().contains("1250"),query);
+        }
+        assertEquals("OK",service.chat(A,SESSION,"And then?").status());
+        assertEquals("OK",service.chat(A,SESSION,"Et ensuite ?").status());
+        assertEquals(0,reads.get());assertEquals(0,submits.get());
+        assertNull(lastContext);
+        behavior=c->{assertFalse(c.stream().anyMatch(x->x.getToolDefinition().name().equals("prepare_credit")));};
+        assertEquals("CLARIFY",service.chat(A,SESSION,"18").status());
+        assertFalse(CreditIntent.inspect("demande de crédit").newRequest());
+        assertFalse(CreditIntent.inspect("loan request").newRequest());
+    }
+    @Test void helpDoesNotCarryAbandonedPartialValuesAndExplicitRequestsRemainIntact(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un crédit de 1250 DH.").status());
+        behavior=c->fail("help must not invoke model");
+        assertEquals("OK",service.chat(A,SESSION,"Comment fonctionne une demande de crédit ?").status());
+        behavior=c->{assertFalse(c.stream().anyMatch(x->x.getToolDefinition().name().equals("prepare_credit")));};
+        assertEquals("CLARIFY",service.chat(A,SESSION,"18").status());
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un crédit de 2300 DH.").status());
+        behavior=c->call(c,"prepare_credit",JSON.createObjectNode().put("amount","2300.00").put("durationMonths",18).toString());
+        Pending p=service.chat(A,SESSION,"18").pending();
+        assertNotNull(p);assertEquals("2300.00",p.amount());assertEquals(18,p.durationMonths());assertEquals(0,submits.get());
+        service.clear(A,SESSION);
+        behavior=c->call(c,"prepare_credit",JSON.createObjectNode().put("amount","1250.00").put("durationMonths",6).toString());
+        assertNotNull(service.chat(A,SESSION,"Please prepare a loan of 1250 MAD for 6 months.").pending());
+    }
+    @Test void informationalHelpPreservesExistingPendingConfirmationAndRoleBoundaries(){
+        Pending p=prepare();assertNotNull(p);assertEquals(1,reads.get());
+        behavior=c->fail("help must not invoke model");
+        Reply help=service.chat(A,SESSION,"Comment fonctionne une demande de crédit ?");
+        assertEquals("NEEDS_CONFIRMATION",help.status());assertEquals(p,help.pending());
+        assertTrue(help.reply().contains("PENDING"));assertEquals(0,submits.get());
+        assertEquals("CANCELLED",service.chat(A,SESSION,"annule").status());
+        assertEquals("CANCELLED",service.confirm(A,SESSION,p.operationId()).status());
+        assertEquals("OK",service.chat(ADMIN,SESSION,"Comment fonctionne une demande de crédit ?").status());
+        assertEquals("OK",service.chat(ADVISOR,SESSION,"How does a loan request work?").status());
+        assertEquals("INVALID",service.chat(ADMIN,SESSION,"Je veux un crédit de 1250 DH sur 6 mois.").status());
+        assertEquals(1,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void explicitlyReferencedStatusIsAnAuthorizedReadNotProcessHelp(){
+        String ref="CR-EXACT-ABC123";
+        behavior=c->{assertEquals(List.of("credit_status"),c.stream().map(x->x.getToolDefinition().name()).toList());
+            call(c,"credit_status",JSON.createObjectNode().put("reference",ref).toString());};
+        assertEquals("OK",service.chat(A,SESSION,"Comment connaître le statut de ma demande de crédit "+ref+" ?").status());
+        assertEquals(Map.of("reference",ref),args.getLast());
+        behavior=c->fail("generic how-to help does not need tool");
+        assertEquals("OK",service.chat(A,SESSION,"How do I check my loan status?").status());
+        assertEquals(1,reads.get());assertEquals(0,submits.get());
+    }
 }

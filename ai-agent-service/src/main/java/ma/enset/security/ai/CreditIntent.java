@@ -10,7 +10,28 @@ import static ma.enset.security.ai.Contract.*;
 final class CreditIntent {
     private CreditIntent(){}
     private static final Pattern NOUN=Pattern.compile("\\b(?:credit|pret|loan)\\b");
-    private static final Pattern NEW=Pattern.compile("\\b(?:prepare|preparer|demande|demander|soumettre|deposer|obtenir|souhaite|voudrais|aimerais|veux|besoin|faire|fais|creer|cree|nouveau|nouvelle|apply|request|want|would like|need|new)\\b");
+    // A noun ("demande de crédit", "loan request") alone is not execution intent.
+    private static final Pattern NEW=Pattern.compile("\\b(?:prepare|preparer|demander|soumettre|deposer|obtenir|souhaite|voudrais|aimerais|veux|besoin|faire|fais|creer|cree|apply|want|would like|need|submit|prepare)\\b|\\b(?:je demande|i request)\\b|^(?:(?:demande|request) (?:un|une|a|my|the) )");
+    private static final Pattern PROCESS_NOUN=Pattern.compile("\\b(?:credits?|prets?|loans?)\\b");
+    private static final Pattern PROCESS_FR=Pattern.compile("^(?:(?:bonjour|salut)[, ]+)?(?:comment (?:fonctionn(?:e|ent)|se passe(?:nt)?|ca (?:marche|fonctionne)|faire|demander|deposer|soumettre|obtenir|proceder|connaitre|consulter|verifier|suivre|puis-je|dois-je|est-ce que|est (?:traitee?|examinee?)|sont (?:traitees?|examinees?))|quelles? (?:sont )?(?:les? )?(?:etapes|demarches|procedure|conditions)|quel est (?:le processus|le parcours|le fonctionnement)|(?:explique(?:-moi|z-moi)?|decris|decrivez)|(?:peux-tu|pouvez-vous|pourriez-vous|tu peux) (?:m['’]|me )?(?:expliquer|decrire|dire comment)|(?:je (?:veux|voudrais|souhaite)|j['’]aimerais) (?:comprendre|savoir|connaitre)|c['’]est quoi|qu['’]est-ce qu['’]).*");
+    private static final Pattern PROCESS_EN=Pattern.compile("^(?:(?:hello|hi)[, ]+)?(?:how (?:does|do|can|should|to|is (?:a|the))|what (?:is|are) (?:the |a )?(?:process|steps|procedure|loan|credit|application)|(?:please )?(?:explain|describe)|(?:can|could|would) you (?:please )?(?:explain|describe|tell me how)|i (?:want|would like|need) to (?:understand|know)).*");
+    private static final Pattern FOLLOW_FR=Pattern.compile("^(?:et )?(?:ensuite|apres|comment ca (?:marche|fonctionne)|quelles sont les etapes|explique(?:-moi)? (?:la suite|les etapes)|etapes suivantes|la (?:suite|confirmation|decision|notification))\\s*[?!.]*$");
+    private static final Pattern FOLLOW_EN=Pattern.compile("^(?:and )?(?:then|what next|what happens next|how does it work|next steps|the (?:confirmation|decision|notification))\\s*[?!.]*$");
+    enum Help { FR, EN }
+    static Help processHelp(String message,Help previous){
+        String query=normalize(message).replaceAll("\\s+"," ");
+        if(PROCESS_NOUN.matcher(query).find()){
+            boolean asksPersonalOutcome=query.matches(".*(?:mon|ma|mes|my) .*?(?:refus|reject|accept|approved|decision|motif|raison).*")
+                &&query.matches("^(?:explique|decris|explain|describe|tell me).*");
+            if(!asksPersonalOutcome&&PROCESS_FR.matcher(query).matches())return Help.FR;
+            if(!asksPersonalOutcome&&PROCESS_EN.matcher(query).matches())return Help.EN;
+        }
+        if(previous!=null){
+            if(FOLLOW_FR.matcher(query).matches())return Help.FR;
+            if(FOLLOW_EN.matcher(query).matches())return Help.EN;
+        }
+        return null;
+    }
     private static final Pattern READ=Pattern.compile("\\b(?:statut|status|acceptee?s?|accepted?|refusee?s?|refusal|rejected?|reject|approve|approved|decision|historique|history|combien|how many|derniere?s?|last|latest|motif|raison|why|notification[s]?|solde|balance|compte[s]?|account[s]?|a-t-elle)\\b");
         private static final Pattern NEGATED=Pattern.compile("\\b(?:ne\\s+(?:veux|souhaite|demande|demander|prepare|preparer)\\s+pas|n['’]ai\\s+pas\\s+besoin|pas\\s+de\\s+(?:credit|pret)|(?:do not|don't|dont|never)\\s+(?:request|apply|prepare|want|need)|no\\s+loan|annul(?:e|er)|cancel)\\b");
     private static final Pattern AMBIGUOUS=Pattern.compile("(?:[-−]\\s*\\d|\\d+\\s*(?:a|to|ou|or|et|and|[-–—])\\s*\\d+|\\b(?:entre|between)\\s+\\d+)");
@@ -26,11 +47,11 @@ final class CreditIntent {
 
     record Seen(boolean newRequest,boolean readRequest,String amount,Integer months,boolean ambiguous) {
         boolean hasDetails(){return amount!=null||months!=null;}
-        Draft complete(){return amount!=null&&months!=null&&!ambiguous?Draft.validate(amount,months):null;}
+        Draft complete(){return newRequest&&!readRequest&&amount!=null&&months!=null&&!ambiguous?Draft.validate(amount,months):null;}
     }
     static Seen inspect(String message){
         String s=normalize(message);
-        boolean read=READ.matcher(s).find();
+        boolean read=READ.matcher(s).find()||processHelp(message,null)!=null;
         boolean fresh=!read&&NOUN.matcher(s).find()&&NEW.matcher(s).find();
         String amount=null;Integer months=null;boolean ambiguous=NEGATED.matcher(s).find()||AMBIGUOUS.matcher(s).find();
         var matcher=AMOUNT.matcher(s);

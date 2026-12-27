@@ -72,6 +72,7 @@ class ConversationService {
         Reply finalReply;
         boolean deleted;
         String partialAmount; Integer partialMonths; boolean collectingCredit;
+        CreditIntent.Help previousHelp;
     }
     private record Selected(String name,JsonNode result,Draft draft){}
     private record ReadChoice(String tool,String reference){}
@@ -122,6 +123,17 @@ class ConversationService {
     private Reply pending(UUID id,Pending p){
         return new Reply(id,"Vérifiez le récapitulatif. Aucun crédit n'a été soumis. Validez ou annulez explicitement.",p,null,"NEEDS_CONFIRMATION");
     }
+    /** Documented application workflow, never a model-generated financial recommendation. */
+    private static String creditProcess(Actor actor,CreditIntent.Help language){
+        if(language==CreditIntent.Help.EN){
+            String text="In E-Bank, a customer provides a requested amount and a term in months. The application shows a summary before submission. The customer must explicitly confirm to create the request; cancellation before confirmation creates nothing. The new request starts as PENDING. An authorized advisor reviews it and records acceptance or refusal with a reason. The customer can check their own request history/status";
+            text+=actor.isTelegram()?". Decision notifications are available in the secure web portal.":", and decision notifications in the customer portal.";
+            return text+" The assistant neither decides the request nor promises eligibility, rates or approval. This explanation has not prepared or submitted a request.";
+        }
+        String text="Dans E-Bank, le client indique le montant souhaité et la durée en mois. L'application présente un récapitulatif avant tout envoi. Le client doit confirmer explicitement pour créer la demande ; annuler avant confirmation ne crée aucun crédit. La nouvelle demande est en attente (PENDING). Un conseiller autorisé l'examine et enregistre une acceptation ou un refus motivé. Le client peut ensuite consulter son historique et le statut de ses propres demandes";
+        text+=actor.isTelegram()?". Les notifications de décision sont disponibles dans l'espace web sécurisé.":" ainsi que les notifications de décision dans son espace client.";
+        return text+" L'assistant ne décide pas du crédit et ne garantit ni l'éligibilité, ni le taux, ni l'acceptation. Cette explication n'a préparé ni soumis aucune demande.";
+    }
     private void expire(State s,UUID id) {
         if(s.pending!=null&&!s.pending.expiresAt().isAfter(clock.instant())){
             s.finalId=s.pending.operationId();s.pending=null;s.outcome=Outcome.EXPIRED;
@@ -141,19 +153,31 @@ class ConversationService {
         State s=open(actor,id);
         synchronized(s){
             check(s);touch(s);expire(s,id);
-            if(s.pending!=null){
-                if(CANCEL.matcher(message).matches()) return cancelLocked(s,id,s.pending.operationId());
-                return pending(id,s.pending);
-            }
-            if(!model.available()) return simple(id,"Assistant IA indisponible. Utilisez les menus habituels.","OFFLINE");
+            if(s.pending!=null&&CANCEL.matcher(message).matches()) return cancelLocked(s,id,s.pending.operationId());
             if(message.matches("(?is).*(?:Bearer +[^\\s]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.|sk-[A-Za-z0-9_-]{12,}).*"))
-                return simple(id,"Ne partagez jamais de jetons ou de clés dans la conversation.","INVALID");
+                return s.pending!=null?pending(id,s.pending):simple(id,"Ne partagez jamais de jetons ou de clés dans la conversation.","INVALID");
             String safe=redact(message);
-            if(safe.isBlank()) return simple(id,"Précisez votre question sans données confidentielles.","INVALID");
+            if(safe.isBlank()) return s.pending!=null?pending(id,s.pending):simple(id,"Précisez votre question sans données confidentielles.","INVALID");
             if(CANCEL.matcher(safe).matches()){
-                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
+                if(s.pending!=null)return cancelLocked(s,id,s.pending.operationId());
+                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;s.previousHelp=null;
                 return simple(id,"Demande en cours annulée. Aucun crédit n'a été soumis.","CANCELLED");
             }
+            ReadChoice exactRead=preferredRead(actor,safe);
+            CreditIntent.Help help=exactRead==null?CreditIntent.processHelp(safe,s.previousHelp):null;
+            if(help!=null){
+                // Educational help cannot reach model or banking MCP, seed a draft or revive stale details.
+                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;s.previousHelp=help;
+                String text=creditProcess(actor,help);
+                if(s.pending!=null){
+                    text+=help==CreditIntent.Help.EN?" Your existing draft is unchanged; confirm or cancel explicitly.":" Le récapitulatif déjà préparé reste inchangé ; confirmez ou annulez explicitement.";
+                    return new Reply(id,text,s.pending,null,"NEEDS_CONFIRMATION");
+                }
+                return simple(id,text,"OK");
+            }
+            s.previousHelp=null;
+            if(s.pending!=null)return pending(id,s.pending);
+            if(!model.available()) return simple(id,"Assistant IA indisponible. Utilisez les menus habituels.","OFFLINE");
             CreditIntent.Seen seen=CreditIntent.inspect(safe);
             if(s.collectingCredit&&s.partialAmount!=null&&s.partialMonths==null&&CreditIntent.bareNumeric(safe)){
                 Integer months=CreditIntent.bareMonths(safe);
@@ -180,7 +204,7 @@ class ConversationService {
                 s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
             }
             final Draft exact=expected;
-            final ReadChoice preferred=exact==null?preferredRead(actor,safe):null;
+            final ReadChoice preferred=exact==null?exactRead:null;
             String context=(preferred!=null||exact!=null?"":"Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)+"\n\n")
                 +"DEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
             if(expected!=null)context+="\nDonnées exactes extraites et validées côté serveur : montant "+expected.amount()+" MAD, durée "+expected.months()+" mois. Appelle prepare_credit avec ces valeurs exactes.";
@@ -225,7 +249,7 @@ class ConversationService {
 
     /** Fully matched read wording only. Never infer a reference from prior history or model output. */
     private static final Pattern CREDIT_STATUS=Pattern.compile(
-        "(?iu)^(?:(?:quel est le )?statut(?: de (?:la|ma) demande(?: de cr[eé]dit)?| du cr[eé]dit| de mon cr[eé]dit)?|(?:what is the )?status(?: of (?:the|my) (?:loan|credit|request))?) +(CR-[A-Za-z0-9_-]{1,61})[ ?.!]*$");
+        "(?iu)^(?:(?:(?:quel est le|comment (?:conna[iî]tre|consulter|v[eé]rifier|suivre) le) )?statut(?: de (?:la|ma) demande(?: de cr[eé]dit)?| du cr[eé]dit| de mon cr[eé]dit)?|(?:(?:what is the|how (?:do|can) i (?:check|see) the) )?status(?: of (?:the|my) (?:loan|credit|request))?) +(CR-[A-Za-z0-9_-]{1,61})[ ?.!]*$");
     private static final String READ_VERB="(?:(?:affiche|montre|consulte|liste|show|list) )?";
     private static final String END="[ ?.!]*";
     private static ReadChoice preferredRead(Actor actor,String message){

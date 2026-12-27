@@ -234,6 +234,26 @@ async function clientSecurity(browser){
     await screenshot(page,'assistant-01-solde');
     check('CLIENT actual Ollama-selected MCP balance equals authenticated current banking data');
 
+    const verifyProcess=(response)=>{
+      assert.equal(response.body.status,'OK','Grounded process explanation required');
+      assert.equal(response.body.pending,null);
+      assert.equal(response.body.data,null);
+      assert.equal(response.body.sessionId,first.body.sessionId);
+      const reply=response.body.reply.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+      for(const [concept,pattern] of Object.entries({amount:/montant/,duration:/duree.*mois/,summary:/recapitulatif/,confirmation:/confirm.*explicit/,advisor:/conseiller/,decision:/accept.*refus|refus.*accept/,noSubmission:/aucune|pas.*soumi|n.a.*soumi/}))
+        assert.ok(pattern.test(reply),'Missing documented credit workflow concept: '+concept);
+    };
+    const guidance=await safelyRecord(page,'Explication du processus de crédit',()=>ask(page,'Comment fonctionne une demande de crédit ?','credit-process-guidance'));
+    verifyProcess(guidance);
+    assert.equal(await button(page,'Confirmer la demande').count(),0);
+    assert.equal((await actualCredits(amal)).totalElements,before);
+    const followup=await safelyRecord(page,'Suivi contextuel sans émission bancaire',()=>ask(page,'Et ensuite ?','credit-process-followup'));
+    verifyProcess(followup);
+    assert.equal(await button(page,'Confirmer la demande').count(),0);
+    assert.equal((await actualCredits(amal)).totalElements,before);
+    await screenshot(page,'assistant-credit-process-guidance');
+    check('grounded process explanation and contextual follow-up produced no pending operation, data receipt or real credit');
+
     const clarified=await ask(page,'Je souhaite demander un crédit de 30000 DH.');
     assert.equal(clarified.body.status,'CLARIFY');assert.equal(clarified.body.pending,null);
     assert.equal(await button(page,'Confirmer la demande').count(),0);
