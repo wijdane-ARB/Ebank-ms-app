@@ -20,6 +20,7 @@ class McpGateway implements BankingTools {
     private final JsonMapper json=JsonMapper.builder().build();
     private final String url,secret,confirmSecret,botSecret;
     private final Duration timeout;
+    @Value("${ebank.ai.qa-diagnostics:false}") private boolean diagnostics;
     private final CircuitBreaker breaker=CircuitBreaker.of("banking-mcp", CircuitBreakerConfig.custom()
         .slidingWindowSize(6).minimumNumberOfCalls(3).failureRateThreshold(60)
         .waitDurationInOpenState(Duration.ofSeconds(15)).permittedNumberOfCallsInHalfOpenState(1).build());
@@ -36,7 +37,7 @@ class McpGateway implements BankingTools {
     @Override public JsonNode invoke(Actor actor,String name,Map<String,Object> args,boolean confirmed) {
         if(!configured() || (confirmed != "submit_confirmed_credit".equals(name))) throw new ToolUnavailable();
         try { return breaker.executeSupplier(()->call(actor,name,args,confirmed)); }
-        catch(RuntimeException ex){throw new ToolUnavailable();} // Never include transport details, headers or JWT in user or server logs.
+        catch(RuntimeException ex){AiDiagnostics.transport(diagnostics,name,"gateway_exception",AiDiagnostics.exception(ex),actor);throw new ToolUnavailable();} // Never include transport details, headers or JWT in user or server logs.
     }
     private JsonNode call(Actor actor,String name,Map<String,Object> args,boolean confirmed) {
         URI endpoint=URI.create(url);
@@ -56,19 +57,33 @@ class McpGateway implements BankingTools {
             .endpoint(endpoint.getPath()).requestBuilder(req)
             .clientBuilder(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).proxy(ProxySelector.of(null)).connectTimeout(timeout))
             .connectTimeout(timeout).openConnectionOnStartup(false).resumableStreams(false).build();
+        String stage="initialize";
         try(McpSyncClient client=McpClient.sync(transport).initializationTimeout(timeout).requestTimeout(timeout).build()){
+            AiDiagnostics.transport(diagnostics,name,stage,"start",actor);
             client.initialize();
+            stage="list";
+            AiDiagnostics.transport(diagnostics,name,stage,"start",actor);
             var tools=client.listTools().tools();
             if(tools.stream().noneMatch(t->t.name().equals(name))) throw new ToolUnavailable();
+            stage="call";
+            AiDiagnostics.transport(diagnostics,name,stage,"start",actor);
             var result=client.callTool(new McpSchema.CallToolRequest(name,args));
-            if(Boolean.TRUE.equals(result.isError())) throw new ToolUnavailable();
+            if(Boolean.TRUE.equals(result.isError())){
+                AiDiagnostics.transport(diagnostics,name,stage,"mcp_error_flag",actor);
+                throw new ToolUnavailable();
+            }
+            stage="parse";
             JsonNode node;
             if(result.structuredContent()!=null) node=json.valueToTree(result.structuredContent());
             else if(result.content().size()==1 && result.content().getFirst() instanceof McpSchema.TextContent content) node=json.readTree(content.text());
             else throw new ToolUnavailable();
             if(node==null || !node.isObject() || !node.has("ok") || node.toString().length()>32000) throw new ToolUnavailable();
+            AiDiagnostics.transport(diagnostics,name,"result",AiDiagnostics.code(node),actor);
             return node;
-        } catch(RuntimeException ex) {throw new ToolUnavailable();}
+        } catch(RuntimeException ex) {
+            AiDiagnostics.transport(diagnostics,name,stage,AiDiagnostics.exception(ex),actor);
+            throw new ToolUnavailable();
+        }
     }
 }
 interface BankingTools {

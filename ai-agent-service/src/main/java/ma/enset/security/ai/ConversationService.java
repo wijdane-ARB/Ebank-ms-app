@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 class ConversationService {
-    private static final JsonMapper JSON=JsonMapper.builder().build();
+    private static final JsonMapper JSON=JsonMapper.builder().enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final int MAX_SESSIONS=256,MAX_HISTORY=3,MAX_PER_OWNER=8;
     private static final Set<String> CLIENT=Set.of("my_accounts","my_balance","my_credits","credit_status","my_notifications","prepare_credit");
     private static final Set<String> TELEGRAM=Set.of("my_credits","credit_status","prepare_credit");
@@ -49,6 +49,7 @@ class ConversationService {
     private final Clock clock;
     private final Duration sessionTtl,confirmTtl;
     private final boolean enabled;
+    @Value("${ebank.ai.qa-diagnostics:false}") private boolean diagnostics;
     private final Map<Key,State> sessions=new ConcurrentHashMap<>();
 
     @Autowired ConversationService(BankingTools mcp,IntentModel model,
@@ -176,12 +177,13 @@ class ConversationService {
             }
             final Draft exact=expected;
             final ReadChoice preferred=exact==null?preferredRead(actor,safe):null;
-            String context="Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)
-                +"\n\nDEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
+            String context=(preferred!=null||exact!=null?"":"Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)+"\n\n")
+                +"DEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
             if(expected!=null)context+="\nDonnées exactes extraites et validées côté serveur : montant "+expected.amount()+" MAD, durée "+expected.months()+" mois. Appelle prepare_credit avec ces valeurs exactes.";
             if(preferred!=null){
                 context+="\nOutil de lecture correspondant à la demande actuelle : "+preferred.tool()+".";
                 if(preferred.reference()!=null)context+=" Référence exacte fournie : "+preferred.reference()+". Recopie-la à l'identique.";
+                else context+=" Cet outil ne prend aucun paramètre : appelle-le avec {}." ;
             }
             s.history.addLast(safe.substring(0,Math.min(240,safe.length())));while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
             var once=new AtomicBoolean();
@@ -259,11 +261,32 @@ class ConversationService {
                 name.equals("prepare_credit")?DRAFT:name.equals("credit_status")?REF:NONE);}
             public ToolMetadata getToolMetadata(){return ToolMetadata.builder().returnDirect(true).build();}
             public String call(String input){
-                if(!called.compareAndSet(false,true)) return "{\"ok\":false}";
+                if(!called.compareAndSet(false,true)) {
+                    AiDiagnostics.callback(diagnostics,name,"duplicate","na",-1,actor,clock.instant());
+                    return "{\"ok\":false}";
+                }
                 if(!allowed(actor).contains(name)) return "{\"ok\":false}";
+                String shape="unparsed";int fields=-1;
+                String stage="arguments";
                 try {
-                    if(input==null||input.length()>1024) throw new IllegalArgumentException();
-                    JsonNode args=JSON.readTree(input);if(!args.isObject()) throw new IllegalArgumentException();
+                    boolean noArgs=!name.equals("prepare_credit")&&!name.equals("credit_status");
+                    if(input!=null&&input.length()>1024){shape="oversize";throw new IllegalArgumentException();}
+                    JsonNode args;
+                    if(input==null||input.isBlank()){
+                        shape=input==null?"absent":"blank";
+                        if(!noArgs)throw new IllegalArgumentException();
+                        args=JSON.createObjectNode();
+                    }else{
+                        shape="malformed";
+                        args=JSON.readTree(input);
+                        if(args==null||args.isNull()){
+                            shape="null";
+                            if(!noArgs)throw new IllegalArgumentException();
+                            args=JSON.createObjectNode();
+                        }else if(args.isObject()){shape="object";fields=args.size();}
+                        else {shape=args.isArray()?"array":"scalar";throw new IllegalArgumentException();}
+                    }
+                    AiDiagnostics.callback(diagnostics,name,"received",shape,fields,actor,clock.instant());
                     Draft draft=null;Map<String,Object> invocation=Map.of();
                     if(name.equals("prepare_credit")){
                         if(args.size()!=2||!args.path("amount").isTextual()||!args.path("durationMonths").isIntegralNumber()
@@ -276,9 +299,16 @@ class ConversationService {
                         if(args.size()!=1||!args.path("reference").isTextual()||!ref.matches("[A-Za-z0-9_-]{1,64}")||!ref.equals(exactReference)) throw new IllegalArgumentException();
                         invocation=Map.of("reference",ref);
                     }else if(args.size()!=0) throw new IllegalArgumentException();
+                    stage="invoke";
+                    AiDiagnostics.callback(diagnostics,name,"invoke",shape,fields,actor,clock.instant());
                     JsonNode result=mcp.invoke(actor,name,invocation,false);
+                    AiDiagnostics.transport(diagnostics,name,"callback_result",AiDiagnostics.code(result),actor);
                     selected.set(new Selected(name,result,draft));
-                } catch(RuntimeException ex){selected.set(new Selected(name,null,null));}
+                } catch(RuntimeException ex){
+                    AiDiagnostics.callback(diagnostics,name,"rejected_"+stage,shape,fields,actor,clock.instant());
+                    AiDiagnostics.transport(diagnostics,name,"callback_exception",AiDiagnostics.exception(ex),actor);
+                    selected.set(new Selected(name,null,null));
+                }
                 // Actual tool data never enters the LLM. Only our server-side result is delivered.
                 return "{\"ok\":"+(selected.get()!=null && selected.get().result()!=null && selected.get().result().path("ok").asBoolean(false))+"}";
             }

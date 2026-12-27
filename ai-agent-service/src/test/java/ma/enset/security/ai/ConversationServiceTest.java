@@ -239,16 +239,20 @@ class ConversationServiceTest {
         behavior=c->{assertEquals(List.of("my_accounts"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_accounts","{}");};
         assertEquals("OK",service.chat(A,SESSION,"Mes comptes bancaires").status());
         behavior=c->{assertEquals(List.of("my_credits"),c.stream().map(x->x.getToolDefinition().name()).toList());
-            assertTrue(lastContext.contains("Mes comptes bancaires"));
-            assertTrue(lastContext.endsWith("my_credits."));
+            assertFalse(lastContext.contains("Mes comptes bancaires"));
+            assertTrue(lastContext.contains("my_credits."));
+            assertTrue(lastContext.endsWith("{}."));
             call(c,"my_credits","{}");};
         assertEquals("OK",service.chat(A,SESSION,"Combien de demandes de crédit ai-je déposées ?").status());
         behavior=c->{assertEquals(List.of("credit_status"),c.stream().map(x->x.getToolDefinition().name()).toList());
             assertTrue(lastContext.contains("Référence exacte fournie : "+reference));
+            assertFalse(lastContext.contains("Combien de demandes"));
             call(c,"credit_status",JSON.createObjectNode().put("reference",reference).toString());};
         assertEquals("OK",service.chat(A,SESSION,"Quel est le statut de la demande "+reference+" ?").status());
         assertEquals(Map.of("reference",reference),args.getLast());
-        behavior=c->{assertEquals(List.of("my_notifications"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_notifications","{}");};
+        behavior=c->{assertEquals(List.of("my_notifications"),c.stream().map(x->x.getToolDefinition().name()).toList());
+            assertFalse(lastContext.contains(reference));assertFalse(lastContext.contains("Historique antérieur"));
+            assertTrue(lastContext.endsWith("{}."));call(c,"my_notifications","{}");};
         assertEquals("OK",service.chat(A,SESSION,"Mes notifications").status());
         assertEquals(4,reads.get());assertEquals(0,submits.get());
     }
@@ -283,5 +287,33 @@ class ConversationServiceTest {
         behavior=c->assertEquals(Set.of("portfolio_summary","customer_directory"),new HashSet<>(c.stream().map(x->x.getToolDefinition().name()).toList()));
         service.chat(ADMIN,SESSION,"Quel est le statut de la demande CR-EXACT-AB12 ?");
         assertEquals(5,reads.get());assertEquals(0,submits.get());
+    }
+
+    @Test void onlyTrulyEmptyNoArgumentCallsAccepted(){
+        for(String empty:Arrays.asList(null,"","  ","null","{}")){
+            behavior=c->call(c,"my_notifications",empty);
+            assertEquals("OK",service.chat(A,SESSION,"Mes notifications").status());
+        }
+        for(String unexpected:List.of("[]","[1]","42","false","\"{}\"","{\"reference\":\"CR-ABC123\"}","{} {\"reference\":\"CR-ABC123\"}","{invalid","null {}")){
+            behavior=c->call(c,"my_notifications",unexpected);
+            assertEquals("UNAVAILABLE",service.chat(A,SESSION,"Mes notifications").status(),unexpected);
+        }
+        for(String missing:Arrays.asList(null,"","null","{}")){
+            behavior=c->call(c,"credit_status",missing);
+            assertEquals("UNAVAILABLE",service.chat(A,SESSION,"Statut CR-ABC123").status());
+            behavior=c->call(c,"prepare_credit",missing);
+            assertEquals("UNAVAILABLE",service.chat(A,SESSION,"Je veux un crédit de 1250 DH sur 6 mois").status());
+        }
+        assertEquals(5,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void diagnosticTaxonomyDropsUntrustedValues(){
+        assertEquals("unknown",AiDiagnostics.tool("private-identifier"));
+        assertEquals("other_rejection",AiDiagnostics.code(JSON.createObjectNode().put("ok",false).put("code","private-value")));
+        assertEquals("bank_unavailable",AiDiagnostics.code(JSON.createObjectNode().put("ok",false).put("code","bank_unavailable")));
+        assertEquals("ok",AiDiagnostics.code(JSON.createObjectNode().put("ok",true).put("data","private-value")));
+        assertEquals("IllegalArgumentException",AiDiagnostics.exception(new IllegalArgumentException("private-value")));
+        assertEquals("other",AiDiagnostics.exception(new RuntimeException("private-value")));
+        assertEquals("over180s",AiDiagnostics.validity(A,clock.instant()));
+        assertEquals("1-15s",AiDiagnostics.validity(new Actor("fiction","CLIENT","fiction",null,null,clock.instant().plusSeconds(10)),clock.instant()));
     }
 }
