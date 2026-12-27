@@ -10,8 +10,11 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+import ma.enset.security.ebankservice.clients.CustomerProfileClient;
 
 @SpringBootApplication
+@EnableFeignClients(clients = CustomerProfileClient.class)
 public class EbankServiceApplication {
     public static void main(String[] args) { SpringApplication.run(EbankServiceApplication.class,args); }
     @Bean CommandLineRunner demo(EbankService accounts, @Value("${ebank.demo-data:true}") boolean seed) {
