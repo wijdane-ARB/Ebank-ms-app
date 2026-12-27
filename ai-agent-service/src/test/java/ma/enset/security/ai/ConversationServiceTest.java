@@ -209,6 +209,33 @@ class ConversationServiceTest {
         Pending p=service.chat(A,SESSION,"Je veux un crédit de 1250 DH sur 1,5 ans.").pending();
         assertNotNull(p);assertEquals(18,p.durationMonths());assertEquals(0,submits.get());
     }
+
+    @Test void wholeFrenchHalfYearsAreNotPartiallyParsed(){
+        for(var entry:Map.of("un an et demi",18,"deux ans et demi",30,"une annee et demie",18).entrySet()){
+            assertEquals(new Draft("1250.00",entry.getValue()),CreditIntent.inspect("Je veux un credit de 1250 DH sur "+entry.getKey()).complete(),entry.getKey());
+            behavior=c->call(c,"prepare_credit",JSON.createObjectNode().put("amount","1250.00").put("durationMonths",entry.getValue()).toString());
+            Pending p=service.chat(A,UUID.randomUUID(),"Je veux un credit de 1250 DH sur "+entry.getKey()).pending();
+            assertNotNull(p);assertEquals(entry.getValue(),p.durationMonths());
+        }
+        assertEquals(0,submits.get());
+    }
+    @Test void ambiguousOrPartialDurationNeverPrepares(){
+        for(String duration:List.of("1/2 an","1, 5 an","1 . 5 years","1 5 ans","1 an et quart",
+                "1 an et 2 mois","un mois et demi","1.5 an et demi","vingt deux ans",
+                "one and a half years","2 ans ou plus","2 ans environ","2 ans 3","un an, et demi","2 ans 1/2","demi an","mois")){
+            String message="Je veux un credit de 1250 DH sur "+duration;
+            assertTrue(CreditIntent.inspect(message).ambiguous(),duration);
+            assertNull(CreditIntent.inspect(message).complete(),duration);
+            assertEquals("CLARIFY",service.chat(A,SESSION,message).status(),duration);
+        }
+        assertEquals(0,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void halfYearFollowupKeepsAmountAndRequiresExplicitConfirmation(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un credit de 1250 DH.").status());
+        behavior=c->call(c,"prepare_credit","{\"amount\":\"1250.00\",\"durationMonths\":18}");
+        Pending p=service.chat(A,SESSION,"un an et demi").pending();
+        assertNotNull(p);assertEquals("1250.00",p.amount());assertEquals(18,p.durationMonths());assertEquals(0,submits.get());
+    }
     @Test void numericDurationReplyDoesNotOverwriteAmount(){
         assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un crédit de 1250 DH.").status());
         for(String invalid:List.of("1,5","0","601")){
