@@ -1,0 +1,23 @@
+Isolated Spring AI Docker QA startup evidence, UTC 2026-12-27T15:23:46.4884315Z Seven changed images source-build succeeded (Angular rebuilt after the uncertainty fix). Only QA ports 14500 and 28500; six named candidate volumes. Container | state | health | exit | OOM | image SHA
+/ebank-spring-ai-qa-angular-1 | running | healthy | 0 | false | sha256:17d38ca674e9c10929d96d05b408ae9f0ac85beeaf4eb296072d954bec10655b
+/ebank-spring-ai-qa-telegram-bot-1 | running |  | 0 | false | sha256:2ff1bd9fd49f130079c4c3f34ecd104a9997e7505cd6a9dab7f753b23328098c
+/ebank-spring-ai-qa-mcp-server-1 | running | healthy | 0 | false | sha256:f094fcefa508c788fea3496fdeea047dd5f6087357ba5aca1d310cdb9f0f614f
+/ebank-spring-ai-qa-gateway-1 | running | healthy | 0 | false | sha256:5a19e1eca6d3c2d3f81689c4f93e0c2d6bfdcfc602b4db4b062b5c0e51ce77d0
+/ebank-spring-ai-qa-ai-agent-service-1 | running | healthy | 0 | false | sha256:f1c8da675d6d222164345f997b1c58b0d3f116b9e31bf9358ec3c8e45eaf73f2
+/ebank-spring-ai-qa-credit-service-1 | running | healthy | 0 | false | sha256:ced35e8fde5fcce6c8fb92bc40df2a3da70063d0b343c74e6aa96bbb02c809c6
+/ebank-spring-ai-qa-ebank-service-1 | running | healthy | 0 | false | sha256:87d39969fb50aab93b05e5d1288bfc151df6da303c24d4c4bd4edf761bfc59c9
+/ebank-spring-ai-qa-notification-service-1 | running | healthy | 0 | false | sha256:7b8590a16fdced90cfa3d0f48c29f8a0b7ef3d024f393d01f9e8e9c1abdf95a9
+/ebank-spring-ai-qa-kafka-init-1 | exited |  | 0 | false | sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+/ebank-spring-ai-qa-postgres-1 | running | healthy | 0 | false | sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+/ebank-spring-ai-qa-notification-postgres-1 | running | healthy | 0 | false | sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+/ebank-spring-ai-qa-customer-1 | running | healthy | 0 | false | sha256:0cc31b484cf225976e3dcd8f69a3012eef0f8da3bf8fd8f6e6216fe91c93ffca
+/ebank-spring-ai-qa-kafka-1 | running | healthy | 0 | false | sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+/ebank-spring-ai-qa-discovery-1 | running | healthy | 0 | false | sha256:86928fc3b2c97d87deb4b9709c5da54638205bc322d536b935abcc828f12cc91
+/ebank-spring-ai-qa-keycloak-1 | running | healthy | 0 | false | sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+Kafka init exit code: 0 Angular HTTP: 200 Keycloak issuer: http://localhost:28500/realms/ebank-realm Official deployment number of running services: 13
+ebank-spring-ai-qa_accounts-data
+ebank-spring-ai-qa_credit-db
+ebank-spring-ai-qa_customer-data
+ebank-spring-ai-qa_kafka-data
+ebank-spring-ai-qa_keycloak-data
+ebank-spring-ai-qa_notification-db
