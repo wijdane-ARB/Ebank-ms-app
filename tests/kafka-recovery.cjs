@@ -37,7 +37,9 @@ function exactProjectPort(service,containerPort,hostPort) {
 }
 async function preflight() {
   ok(process.env.EBANK_QA_DEMO==='true','Enable only explicit fictional QA');
-  ok(/^ebank-academic(?:-[a-z0-9]+)*$/.test(PROJECT||''),'A dedicated academic project name is required');
+  if(command==='--ai-kafka') {
+    ok(PROJECT==='ebank-spring-ai-qa' && WEB==='http://localhost:14500' && KC==='http://localhost:28500','Exact isolated candidate required');
+  } else ok(/^ebank-academic(?:-[a-z0-9]+)*$/.test(PROJECT||''),'A dedicated academic project name is required');
   for(const url of [WEB,KC]) { const u=new URL(url);ok(u.protocol==='http:'&&u.hostname==='localhost'&&u.pathname==='/','Expected loopback origin'); }
   ok(process.env.EBANK_QA_BASE===WEB+'/' && process.env.EBANK_QA_PROJECT===PROJECT,'Incorrect explicit QA target');
   ok(run('git',['-C',CHECKOUT,'rev-parse','HEAD'])===HEAD,'Incorrect candidate revision');
@@ -169,9 +171,36 @@ async function kafkaRecovery(browser){
  status(await api(advisor,'GET','/api/notifications'),403,'Advisor notifications forbidden');
  await notices(amal);await notices(samir);
  const consumer=scoped('notification-service'),broker=scoped('kafka');
+ let prepared=null;
+ if(command==='--ai-kafka'){
+   stage='genuine assistant preparation';
+   const sessionId=randomUUID();
+   const before=await api(amal,'GET','/api/credits/page?page=0&size=100');
+   status(before,200,'Initial owner history');
+   const r=await api(amal,'POST','/api/ai/chat',{sessionId,message:'Je souhaite demander un credit de 6543.21 MAD sur 18 mois.'});
+   status(r,200,'AI preparation');
+   ok(r.payload?.status==='NEEDS_CONFIRMATION'&&r.payload.pending?.operationId,'No genuine pending operation');
+   ok(Number(r.payload.pending.amount)===6543.21&&r.payload.pending.durationMonths===18,'Wrong exact draft');
+   const unchanged=await api(amal,'GET','/api/credits/page?page=0&size=100');
+   status(unchanged,200,'Owner history after prepare');
+   ok(unchanged.payload.totalElements===before.payload.totalElements,'Preparation wrote a credit');
+   prepared={sessionId,operationId:r.payload.pending.operationId};
+   report('Genuine Spring AI preparation: exact amount/duration, zero writes before confirmation');
+ }
  stage='broker outage outbox durability';dock(['stop','--timeout','20',broker]);let record;
  try{
-  const r=await api(amal,'POST','/api/credits',{amount:'6543.21',durationMonths:18},randomUUID());status(r,201,'Create during broker outage');record=r.payload;
+  if(prepared){
+   const r=await api(amal,'POST','/api/ai/confirm',prepared);status(r,200,'Explicit AI confirmation during broker outage');
+   ok(r.payload?.status==='CONFIRMED'&&r.payload.data?.reference,'AI confirmation failed');
+   record=r.payload.data;
+   ok(/^CR-[0-9A-F-]{36}$/.test(record.reference),'Invalid generated reference');
+   const again=await api(amal,'POST','/api/ai/confirm',prepared);status(again,200,'Exact AI confirmation replay');
+   ok(again.payload?.status==='CONFIRMED'&&again.payload.data?.reference===record.reference,'Replay changed reference');
+   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_requests WHERE reference='"+record.reference+"'")==='1','Credit duplicated');
+   report('Explicit confirmation and replay produce exactly one credit');
+  } else {
+   const r=await api(amal,'POST','/api/credits',{amount:'6543.21',durationMonths:18},randomUUID());status(r,201,'Create during broker outage');record=r.payload;
+  }
   status(await api(amal,'GET','/api/credits/'+record.reference),200,'Committed credit');
   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"' AND published_at IS NULL")==='1','Pending outbox missing');
   report('Broker stopped: credit committed and outbox event pending');
@@ -217,6 +246,16 @@ async function kafkaRecovery(browser){
  await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference),'notification after restart');
  ok(sql('notification-postgres','ebank_notification',fingerprint)===hash,'Notification fingerprint changed');
  await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference})); await screenshot(amal.page,'final-06-notification-persisted'); report('Notification DB and service restarted, fingerprint unchanged');
+ if(prepared){
+   stage='credit PostgreSQL persistence';
+   const query="SELECT md5(coalesce(string_agg(row_to_json(r)::text,'|' ORDER BY row_to_json(r)::text),'')) FROM credit_requests r";
+   const hash=sql('postgres','ebank_credit',query);
+   dock(['restart',scoped('postgres'),scoped('credit-service')]);
+   await until(async()=>{const result=await api(amal,'GET','/api/credits/'+record.reference);return result.status===200&&result.payload?.status==='ACCEPTED';},'credit after restart',180000);
+   ok(sql('postgres','ebank_credit',query)===hash,'Credit database fingerprint changed');
+   report('Credit PostgreSQL and service restarted, same canonical fingerprint and accepted reference');
+ }
+
 }
 async function telegramEvents(browser){
  stage='real Telegram event and notification';
@@ -239,10 +278,10 @@ async function telegramEvents(browser){
 
 async function main(){
  await preflight();
- ok(['--kafka','--telegram-events'].includes(command),'Unsupported QA mode');
+ ok(['--kafka','--ai-kafka','--telegram-events'].includes(command),'Unsupported QA mode');
  const browser=await chromium.launch({executablePath:process.env.EBANK_CHROMIUM||undefined,headless:true,chromiumSandbox:false});
  try{
-   if(command==='--kafka')await kafkaRecovery(browser);
+   if(command==='--kafka'||command==='--ai-kafka')await kafkaRecovery(browser);
    else await telegramEvents(browser);
  }finally{await browser.close();}
 }
