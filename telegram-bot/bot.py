@@ -35,6 +35,11 @@ HELP = (
 )
 LINK_REQUIRED = "Votre compte Telegram n’est pas associé. Connectez-vous à E-Bank, rubrique Telegram."
 UNAVAILABLE = "Service indisponible pour le moment. Réessayez plus tard."
+ACCESS_ERROR = ("Impossible de vérifier l'autorisation du service. "
+                "Ne recréez pas votre association Telegram ; réessayez plus tard.")
+LINKED_HELP = ("Votre compte Telegram est déjà associé. "
+               "Utilisez /credit, /status ou votre assistant IA. "
+               "Aucune nouvelle association nécessaire.")
 DELAYED = "La réponse n’a pas été reçue. Utilisez /status avant de recommencer la demande."
 EXPIRED = "Cette confirmation a expiré ou a été annulée. Lancez /credit pour recommencer."
 CANCELLED = "Conversation annulée. Aucune nouvelle demande n’a été envoyée."
@@ -132,7 +137,10 @@ class PrivateCredit:
 
     async def linked(self, telegram_id):
         result = await self.call("GET", f"/internal/telegram/link/{telegram_id}")
-        return result.get("status") == "LINKED"
+        status = result.get("status")
+        if status not in ("LINKED", "UNLINKED", "PENDING"):
+            raise ServiceError()
+        return status == "LINKED"
 
     async def grant(self, telegram_id, dialogue):
         return await self.call("POST", "/internal/telegram/grants",
@@ -355,6 +363,18 @@ class Bot:
         else:
             await self.message(identity, text)
 
+    async def access_error(self, who, stage):
+        # Authorization failure is not evidence of a missing association.
+        LOG.warning("Telegram service authorization rejected, stage=%s", stage)
+        try:
+            if not await self.credit.linked(who):
+                self.dialogues.pop(who, None)
+                self.ai_dialogues.pop(who, None)
+                return LINK_REQUIRED
+        except ServiceError:
+            return ACCESS_ERROR
+        return ACCESS_ERROR
+
     async def command(self, who, command, argument):
         if command == "/help":
             return await self.telegram.send(who, HELP + (AI_HELP if self.agent else ""))
@@ -365,8 +385,15 @@ class Bot:
                 return await self.cancel_ai(who, ai)
             return await self.telegram.send(who, CANCELLED if removed else "Aucune conversation en cours.")
         if command == "/start":
+            # Telegram may resend /start when an already linked user reopens
+            # the bot. Do not discard a live draft or invite another linking.
+            try:
+                if await self.credit.linked(who):
+                    LOG.info("Telegram start: existing association retained")
+                    return await self.telegram.send(who, LINKED_HELP)
+            except ServiceError:
+                return await self.telegram.send(who, ACCESS_ERROR)
             self.dialogues.pop(who, None)
-            # Never carry AI memory or a confirm button across account linking.
             self.ai_dialogues.pop(who, None)
             if not argument:
                 return await self.telegram.send(who, HELP + (AI_HELP if self.agent else ""))
@@ -406,7 +433,9 @@ class Bot:
             return await self.telegram.send(who, "Vos dernières demandes :\n" + "\n".join(lines)
                                             if lines else "Aucune demande à afficher.")
         except ServiceError as e:
-            return await self.telegram.send(who, {403: LINK_REQUIRED, 404: "Demande introuvable."}.get(e.status, UNAVAILABLE))
+            if e.status in (401, 403):
+                return await self.telegram.send(who, await self.access_error(who, "legacy_command"))
+            return await self.telegram.send(who, "Demande introuvable." if e.status == 404 else UNAVAILABLE)
 
     async def message(self, who, text):
         dialogue = self.dialogues.get(who)
@@ -512,13 +541,17 @@ class Bot:
                 dialogue = AiDialogue(str(uuid4()), now + AI_TTL)
                 self.ai_dialogues[who] = dialogue
             body = await self.agent.call("chat", who, dialogue.session_id, message=text)
+            LOG.info("Telegram AI chat: agent response received")
             # Session idle timeout applies on completed requests.
             dialogue.expires_at = self.now() + AI_TTL
             reply = self._ai_response(dialogue, body, allow_pending=True)
         except ServiceError as e:
+            if e.status in (401, 403):
+                # Never claim an account was unlinked unless the authoritative
+                # association endpoint confirms it. Retain a non-pending session.
+                return await self.telegram.send(who, await self.access_error(who, "ai_chat"))
             self.ai_dialogues.pop(who, None)
-            return await self.telegram.send(who, LINK_REQUIRED if e.status == 403 else
-                EXPIRED if e.status == 410 else AI_UNAVAILABLE)
+            return await self.telegram.send(who, EXPIRED if e.status == 410 else AI_UNAVAILABLE)
         if dialogue.pending:
             return await self.send_ai_pending(who, dialogue.pending)
         return await self.telegram.send(who, reply)
@@ -561,9 +594,11 @@ class Bot:
                                          operationId=pending.operation_id)
             reply = self._ai_response(dialogue, body, allow_pending=False)
         except ServiceError as e:
-            return await self.telegram.send(who, {
-                403: LINK_REQUIRED, 410: EXPIRED,
-            }.get(e.status, AI_CONFIRM_UNKNOWN))
+            if e.status in (401, 403):
+                msg = await self.access_error(who, "ai_confirm")
+                return await self.telegram.send(who, msg if msg == LINK_REQUIRED
+                    else AI_CONFIRM_UNKNOWN + " " + ACCESS_ERROR)
+            return await self.telegram.send(who, EXPIRED if e.status == 410 else AI_CONFIRM_UNKNOWN)
         # No cached private credit response and no repeated confirmation on retry.
         return await self.telegram.send(who, reply)
 
@@ -598,7 +633,9 @@ class Bot:
                 # An interrupted response may still have committed on the backend. A retry
                 # on the same callback carries the same idempotency key, not a new request.
                 active.phase = "confirm"
-            return await self.telegram.send(who, {403: LINK_REQUIRED, 409: DELAYED, 410: EXPIRED}.get(e.status, DELAYED))
+            if e.status in (401, 403):
+                return await self.telegram.send(who, await self.access_error(who, "legacy_confirm"))
+            return await self.telegram.send(who, EXPIRED if e.status == 410 else DELAYED)
         # Deliver outside the business-operation exception handler: a failed
         # reply must propagate to the bounded update retry, which restores the
         # dialogue and reuses the same idempotent grant.
@@ -806,4 +843,8 @@ async def main():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
+    LOG.setLevel(logging.INFO)
+    # Avoid SDK logging of private paths or transport details.
+    logging.getLogger("mcp").setLevel(logging.WARNING)
     asyncio.run(main())

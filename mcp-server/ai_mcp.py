@@ -339,9 +339,12 @@ def create_ai_app(*, ai_secret=None, confirmation_secret=None, bot_secret=None,
 
     async def binding_for(ctx: RequestIdentity) -> str:
         data = await telegram(ctx, "GET", f"/internal/ai/telegram/link/{ctx.telegram_id}", telegram_key)
-        require(isinstance(data, dict) and data.get("status") == "LINKED", "forbidden")
+        require(isinstance(data, dict))
+        if data.get("status") == "UNLINKED":
+            raise Rejected("not_linked")
+        require(data.get("status") == "LINKED")
         binding = data.get("bindingId")
-        require(isinstance(binding, str) and str(uuid.UUID(binding)) == binding, "forbidden")
+        require(isinstance(binding, str) and str(uuid.UUID(binding)) == binding)
         return binding
 
     async def link(ctx: RequestIdentity):

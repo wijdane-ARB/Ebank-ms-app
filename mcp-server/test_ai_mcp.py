@@ -143,6 +143,10 @@ class TestAiMcp(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(req.headers.get("X-Ebank-Service-Key"), TELEGRAM_KEY)
             self.assertFalse(auth)
             if path == "/internal/ai/telegram/link/12345":
+                if self.rebind == "403":
+                    return httpx.Response(403)
+                if self.rebind == "UNLINKED":
+                    return httpx.Response(200, json={"status": "UNLINKED"})
                 return httpx.Response(200, json={"status": "LINKED", "bindingId": self.rebind})
             if path == "/internal/ai/telegram/grants":
                 body = json.loads(req.content)
@@ -334,6 +338,16 @@ class TestAiMcp(unittest.IsolatedAsyncioTestCase):
                                  self.web_headers(confirmed=True))
         self.assertEqual(result["code"], "bank_unavailable")
         self.assertEqual(len(self.posts), 2)  # one attempted POST, no automatic retry
+
+    async def test_binding_discovery_distinguishes_unlinked_and_service_denial(self):
+        for marker, code in (("UNLINKED", "not_linked"), ("403", "forbidden"),
+                             ("invalid-binding", "bank_invalid_response")):
+            self.rebind = marker
+            result = await self.tool("telegram_binding", headers=self.tg_headers(None))
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["code"], code)
+        self.rebind = BINDING
+        self.assertTrue((await self.tool("telegram_binding", headers=self.tg_headers(None)))["ok"])
 
     async def test_telegram_requires_current_binding_and_scoped_confirmation(self):
         result = await self.tool("my_credits", headers=self.tg_headers(None))

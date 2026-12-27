@@ -13,7 +13,7 @@ final class AiDiagnostics {
     private static final Set<String> TOOLS=Set.of("my_accounts","my_balance","my_credits","credit_status","my_notifications",
         "advisor_statistics","pending_summary","portfolio_summary","customer_directory","prepare_credit",
         "submit_confirmed_credit","telegram_binding");
-    private static final Set<String> CODES=Set.of("forbidden","not_found","invalid_request","bank_unavailable",
+    private static final Set<String> CODES=Set.of("forbidden","not_linked","not_found","invalid_request","bank_unavailable",
         "bank_invalid_response","bank_response_too_large","identity_unavailable","not_supported",
         "confirmation_required","conflict","bank_rejected","rate_limited");
     private static final Set<String> ERRORS=Set.of("TimeoutException","HttpTimeoutException","ConnectException",

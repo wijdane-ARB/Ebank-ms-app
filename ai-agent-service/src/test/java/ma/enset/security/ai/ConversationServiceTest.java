@@ -58,6 +58,17 @@ class ConversationServiceTest {
     private static ToolCallback get(List<ToolCallback> callbacks,String name){return callbacks.stream().filter(x->x.getToolDefinition().name().equals(name)).findFirst().orElseThrow();}
     private static void call(List<ToolCallback> callbacks,String name,String json){get(callbacks,name).call(json);}
     private Pending prepare(){return service.chat(A,SESSION,"Je souhaite un crédit de 30 000 DH sur 2 ans").pending();}
+    @Test void telegramDiscoveryDistinguishesUnlinkedFromServiceFailure(){
+        for (String code: List.of("not_linked","forbidden","bank_unavailable","bank_invalid_response")) {
+            BankingTools rejected=(a,n,b,c)->JSON.readTree("{\"ok\":false,\"code\":\""+code+"\"}");
+            var svc=new ConversationService(rejected,model,true,clock,Duration.ofMinutes(10),Duration.ofMinutes(3));
+            var error=assertThrows(ResponseStatusException.class,()->svc.telegramActor(12345));
+            assertEquals(code.equals("not_linked")?403:503,error.getStatusCode().value());
+        }
+        BankingTools invalid=(a,n,b,c)->JSON.readTree("{\"ok\":true,\"data\":{\"bindingId\":\"invalid\"}}");
+        var bad=new ConversationService(invalid,model,true,clock,Duration.ofMinutes(10),Duration.ofMinutes(3));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->bad.telegramActor(12345)).getStatusCode().value());
+    }
     @Test void preparesWithoutSubmittingAndRequiresSeparateConfirmation(){
         Pending p=prepare();assertNotNull(p);assertEquals("30000.00",p.amount());assertEquals(24,p.durationMonths());assertEquals(0,submits.get());
         assertEquals("NEEDS_CONFIRMATION",service.chat(A,SESSION,"confirme").status());assertEquals(0,submits.get());

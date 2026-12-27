@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import httpx
 
-from bot import (AI_CONFIRM_UNKNOWN, AI_UNAVAILABLE, AiAgent, Bot, EXPIRED,
+from bot import (ACCESS_ERROR, LINKED_HELP, AI_CONFIRM_UNKNOWN, AI_UNAVAILABLE, AiAgent, Bot, EXPIRED,
                  LINK_REQUIRED, ServiceError, process_updates, valid_agent_url)
 
 WHO = 123456789
@@ -101,6 +101,8 @@ class AgentContractTests(unittest.IsolatedAsyncioTestCase):
         identity = body["telegramUserId"]
         sid = body["sessionId"]
         self.calls.append((action, body))
+        if self.failure == "forbidden":
+            return httpx.Response(403)
         if self.failure == action:
             return httpx.Response(503, json={"untrusted": "details"})
         if self.failure == "redirect":
@@ -243,6 +245,41 @@ class AgentContractTests(unittest.IsolatedAsyncioTestCase):
         await self.bot.handle(message("/credit"))
         self.assertEqual(len(self.calls), before)
         self.assertTrue(self.bot.dialogues.get(WHO))
+
+    async def test_linked_start_does_not_reset_or_redeem(self):
+        yes, _ = await self.offer()
+        sid = self.bot.ai_dialogues[WHO].session_id
+        for text in ("/start", "/start stale-link", "/start@qa_bot"):
+            await self.bot.handle(message(text))
+            self.assertEqual(self.telegram.sent[-1][1], LINKED_HELP)
+            self.assertEqual(self.bot.ai_dialogues[WHO].session_id, sid)
+        await self.bot.handle(callback(yes))
+        self.assertEqual(len(self.committed), 1)
+
+    async def test_forbidden_is_not_unlinked_and_preserves_session(self):
+        await self.bot.handle(message("mes demandes"))
+        sid = self.bot.ai_dialogues[WHO].session_id
+        self.failure = "forbidden"
+        await self.bot.handle(message("et ensuite"))
+        self.assertEqual(self.telegram.sent[-1][1], ACCESS_ERROR)
+        self.assertEqual(self.bot.ai_dialogues[WHO].session_id, sid)
+        self.failure = None
+        await self.bot.handle(message("et ensuite"))
+        self.assertEqual(self.calls[-1][1]["sessionId"], sid)
+        self.credit.identities.discard(WHO)
+        await self.bot.handle(message("mes demandes"))
+        self.assertEqual(self.telegram.sent[-1][1], LINK_REQUIRED)
+        self.assertNotIn(WHO, self.bot.ai_dialogues)
+
+    async def test_confirm_forbidden_never_reuses_button(self):
+        yes, _ = await self.offer()
+        self.failure = "forbidden"
+        await self.bot.handle(callback(yes))
+        self.assertIn(ACCESS_ERROR, self.telegram.sent[-1][1])
+        self.assertNotIn(WHO, self.bot.ai_dialogues)
+        await self.bot.handle(callback(yes))
+        self.assertEqual(self.telegram.sent[-1][1], EXPIRED)
+        self.assertEqual(len(self.committed), 0)
 
     async def test_cancel_offline_cannot_leave_clickable_confirm(self):
         yes, no = await self.offer()

@@ -85,11 +85,15 @@ class ConversationService {
         if(!enabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         try{
             var r=mcp.invoke(Actor.telegramDiscovery(id),"telegram_binding",Map.of(),false);
-            if(!r.path("ok").asBoolean(false)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            if(!r.path("ok").asBoolean(false)) {
+                AiDiagnostics.transport(diagnostics,"telegram_binding","resolution",AiDiagnostics.code(r),Actor.telegramDiscovery(id));
+                throw new ResponseStatusException("not_linked".equals(r.path("code").asText())
+                    ? HttpStatus.FORBIDDEN : HttpStatus.SERVICE_UNAVAILABLE);
+            }
             UUID binding=UUID.fromString(r.path("data").path("bindingId").asText());
             return Actor.telegram(id,binding);
         }catch(ResponseStatusException ex){throw ex;}
-        catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
+        catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);}
         catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);}
     }
     private Key key(Actor a,UUID id){ return new Key(a.owner(),a.role(),id); }
