@@ -46,7 +46,7 @@ class ConversationServiceTest {
         assertFalse(confirmed);
         reads.incrementAndGet();
         if(name.equals("prepare_credit")){
-            return JSON.readTree("{\"ok\":true,\"data\":{\"amount\":\""+(prepMismatch?"31000.00":"30000.00")+"\",\"durationMonths\":24,\"currency\":\"MAD\",\"confirmationRequired\":true}}");
+            return JSON.readTree("{\"ok\":true,\"data\":{\"amount\":\""+(prepMismatch?"31000.00":arguments.get("amount"))+"\",\"durationMonths\":"+arguments.get("durationMonths")+",\"currency\":\"MAD\",\"confirmationRequired\":true}}");
         }
         return JSON.readTree("{\"ok\":true,\"data\":{\"totalBalance\":\"4123.40\",\"accountCount\":1,\"currency\":\"MAD\"}}");
     };
@@ -90,13 +90,13 @@ class ConversationServiceTest {
         Pending p=prepare();service.clear(A,SESSION);assertThrows(ResponseStatusException.class,()->service.confirm(A,SESSION,p.operationId()));assertEquals(0,submits.get());
     }
     @Test void backendDraftMismatchFailsClosed(){
-        prepMismatch=true;assertNull(service.chat(A,SESSION,"demande").pending());assertEquals(0,submits.get());
+        prepMismatch=true;assertNull(service.chat(A,SESSION,"Je souhaite demander un crédit de 30000 DH sur 24 mois").pending());assertEquals(0,submits.get());
     }
     @Test void rejectsMalformedParametersAndUnlistedOrExtraFields(){
         behavior=c->call(c,"prepare_credit","{\"amount\":\"30000\",\"durationMonths\":24,\"customerId\":99}");
-        assertNull(service.chat(A,SESSION,"demande").pending());assertEquals(0,reads.get());
+        assertNull(service.chat(A,SESSION,"Je souhaite demander un crédit de 30000 DH sur 24 mois").pending());assertEquals(0,reads.get());
         behavior=c->call(c,"prepare_credit","{\"amount\":\"-100\",\"durationMonths\":24}");
-        assertNull(service.chat(A,SESSION,"demande").pending());assertEquals(0,reads.get());
+        assertNull(service.chat(A,SESSION,"Je souhaite demander un crédit de 30000 DH sur 24 mois").pending());assertEquals(0,reads.get());
     }
     @Test void toolAllowlistDependsOnRoleAndOnlyOneInvocation(){
         behavior=callbacks->{
@@ -133,11 +133,66 @@ class ConversationServiceTest {
     }
     @Test void telegramReassociationCannotReusePending(){
         Actor first=Actor.telegram(999L,UUID.randomUUID()),second=Actor.telegram(999L,UUID.randomUUID());
-        Pending p=service.chat(first,SESSION,"crédit").pending();assertNotNull(p);
+        Pending p=service.chat(first,SESSION,"Je souhaite demander un crédit de 30000 DH sur 24 mois").pending();assertNotNull(p);
         assertThrows(ResponseStatusException.class,()->service.confirm(second,SESSION,p.operationId()));assertEquals(0,submits.get());
     }
     @Test void disabledServiceLeavesBankingUnaffected(){
         var disabled=new ConversationService(tools,model,false,clock,Duration.ofMinutes(10),Duration.ofMinutes(3));
         assertEquals("OFFLINE",disabled.chat(A,SESSION,"solde").status());assertEquals(0,reads.get());
+    }
+    @Test void newestExplicitCreditIntentNarrowsToolsRatherThanReplayingBalance(){
+        behavior=callbacks->call(callbacks,"my_balance","{}");
+        assertEquals("OK",service.chat(A,SESSION,"Quel est mon solde ?").status());
+        behavior=callbacks->{
+            assertEquals(List.of("prepare_credit"),callbacks.stream().map(x->x.getToolDefinition().name()).toList());
+            assertTrue(lastContext.contains("DEMANDE ACTUELLE"));
+            assertTrue(lastContext.endsWith("Appelle prepare_credit avec ces valeurs exactes."));
+            call(callbacks,"prepare_credit","{\"amount\":\"1250.00\",\"durationMonths\":6}");
+        };
+        Pending p=service.chat(A,SESSION,"Prépare une demande de crédit de 1250 DH sur 6 mois.").pending();
+        assertNotNull(p);assertEquals("1250.00",p.amount());assertEquals(6,p.durationMonths());assertEquals(0,submits.get());
+    }
+    @Test void noPreparationFromReadAmbiguousNegatedOrMissingValues(){
+        behavior=callbacks->assertFalse(callbacks.stream().anyMatch(x->x.getToolDefinition().name().equals("prepare_credit")));
+        assertNull(service.chat(A,SESSION,"Pourquoi ma demande de crédit a-t-elle été refusée ?").pending());
+        for(String text:List.of("Je souhaite demander un crédit","Je veux un crédit de 1250 à 2300 DH sur 6 mois",
+            "Je veux un crédit de -1250 DH sur 6 mois","Je veux un crédit de 1250 DH sur -6 mois",
+            "Je ne veux pas de crédit de 1250 DH sur 6 mois","Don't request a loan of 1250 MAD for 6 months",
+            "Je veux un crédit de 1250 ou 2300 DH sur 6 mois")){
+            assertNull(service.chat(A,UUID.randomUUID(),text).pending(),text);
+        }
+        assertEquals(0,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void rejectModelInventedValuesEvenWithValidUserIntent(){
+        behavior=c->call(c,"prepare_credit","{\"amount\":\"1500.00\",\"durationMonths\":6}");
+        assertNull(service.chat(A,SESSION,"Prépare une demande de crédit de 1250 DH sur 6 mois.").pending());
+        assertEquals(0,reads.get());
+    }
+    @Test void amountThenDurationFollowUpAndEnglish(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je voudrais un crédit de 2300 DH.").status());
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"2300.00\",\"durationMonths\":12}");
+        Pending p=service.chat(A,SESSION,"sur 12 mois").pending();
+        assertNotNull(p);assertEquals("2300.00",p.amount());assertEquals(12,p.durationMonths());
+        service.clear(A,SESSION);
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"30000.00\",\"durationMonths\":24}");
+        p=service.chat(A,SESSION,"I want to request a loan of 30,000 MAD for two years.").pending();
+        assertNotNull(p);assertEquals("30000.00",p.amount());assertEquals(24,p.durationMonths());
+    }
+    @Test void deterministicAmountAndDurationParsing(){
+        assertEquals(new Draft("1250.00",6),CreditIntent.inspect("Prépare une demande de crédit de 1250 DH sur 6 mois.").complete());
+        assertEquals(new Draft("2300.00",12),CreditIntent.inspect("Prépare un crédit de 2300 DH sur 12 mois.").complete());
+        assertEquals(new Draft("30000.00",24),CreditIntent.inspect("Je souhaite demander un crédit de 30 000 DH sur deux ans.").complete());
+        assertTrue(CreditIntent.inspect("Je ne veux pas de crédit de 1250 DH sur 6 mois").ambiguous());
+        assertTrue(CreditIntent.inspect("Je veux un crédit de -1250 DH sur 6 mois").ambiguous());
+        assertTrue(CreditIntent.inspect("Je veux un crédit de 1250 DH sur -6 mois").ambiguous());
+        assertTrue(CreditIntent.inspect("Je veux un crédit de 1250 à 2300 DH sur 6 mois").ambiguous());
+    }
+    @Test void explicitNewCreditNeverInheritsPreviousPartialAmount(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je souhaite un crédit de 1250 DH.").status());
+        Reply newRequest=service.chat(A,SESSION,"Je veux un nouveau crédit sur 6 mois.");
+        assertEquals("CLARIFY",newRequest.status());assertNull(newRequest.pending());assertEquals(0,reads.get());
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"2300.00\",\"durationMonths\":6}");
+        Pending p=service.chat(A,SESSION,"2300 DH").pending();
+        assertNotNull(p);assertEquals("2300.00",p.amount());assertEquals(6,p.durationMonths());assertEquals(0,submits.get());
     }
 }

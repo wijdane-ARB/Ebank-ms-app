@@ -70,6 +70,7 @@ class ConversationService {
         Outcome outcome;
         Reply finalReply;
         boolean deleted;
+        String partialAmount; Integer partialMonths; boolean collectingCredit;
     }
     private record Selected(String name,JsonNode result,Draft draft){}
     private static Set<String> allowed(Actor a) {
@@ -143,11 +144,39 @@ class ConversationService {
                 return simple(id,"Ne partagez jamais de jetons ou de clés dans la conversation.","INVALID");
             String safe=redact(message);
             if(safe.isBlank()) return simple(id,"Précisez votre question sans données confidentielles.","INVALID");
+            if(CANCEL.matcher(safe).matches()){
+                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
+                return simple(id,"Demande en cours annulée. Aucun crédit n'a été soumis.","CANCELLED");
+            }
+            CreditIntent.Seen seen=CreditIntent.inspect(safe);
+            boolean creditTurn=seen.newRequest()||(s.collectingCredit&&!seen.readRequest()&&seen.hasDetails());
+            Draft expected=null;
+            if(creditTurn){
+                if(!actor.role().equals("CLIENT")) return simple(id,"Les demandes de crédit sont réservées aux clients.","INVALID");
+                if(seen.ambiguous()){
+                    s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
+                    return simple(id,"Indiquez un montant unique en DH et une durée unique en mois ou années.","CLARIFY");
+                }
+                if(seen.newRequest()){s.partialAmount=null;s.partialMonths=null;}
+                if(seen.amount()!=null)s.partialAmount=seen.amount();
+                if(seen.months()!=null)s.partialMonths=seen.months();
+                s.collectingCredit=true;
+                if(s.partialAmount==null||s.partialMonths==null)
+                    return simple(id,s.partialAmount==null?"Quel montant souhaitez-vous demander (en DH) ?":"Sur combien de mois ou d'années souhaitez-vous demander ce crédit ?","CLARIFY");
+                try{expected=Draft.validate(s.partialAmount,s.partialMonths);}
+                catch(IllegalArgumentException ex){s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;return simple(id,"Montant ou durée invalide.","CLARIFY");}
+            }else if(s.collectingCredit){
+                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
+            }
+            String context="Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)
+                +"\n\nDEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
+            if(expected!=null)context+="\nDonnées exactes extraites et validées côté serveur : montant "+expected.amount()+" MAD, durée "+expected.months()+" mois. Appelle prepare_credit avec ces valeurs exactes.";
             s.history.addLast(safe);while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
-            String context="Questions précédentes et demande actuelle :\n"+String.join("\n",s.history);
             var once=new AtomicBoolean();
             var selected=new AtomicReference<Selected>();
-            var callbacks=allowed(actor).stream().sorted().map(name->callback(actor,name,once,selected)).toList();
+            final Draft exact=expected;
+            var callbacks=allowed(actor).stream().filter(name->exact!=null?name.equals("prepare_credit"):!name.equals("prepare_credit"))
+                .sorted().map(name->callback(actor,name,once,selected,exact)).toList();
             try{model.choose(actor.role(),context,callbacks);}
             catch(RuntimeException ex){return simple(id,"L'assistant IA ou un service est indisponible. Réessayez plus tard.","OFFLINE");}
             check(s);validateActor(actor); if(sessions.get(key(actor,id))!=s) throw new ResponseStatusException(HttpStatus.GONE);
@@ -169,12 +198,13 @@ class ConversationService {
                 Instant deadline=clock.instant().plus(confirmTtl);
                 s.pending=new Pending(UUID.randomUUID(),d.amount(),d.months(),deadline);
                 s.finalId=null;s.finalReply=null;s.outcome=Outcome.PREPARED;
+                s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
                 return pending(id,s.pending);
             }
             return new Reply(id,render(t.name(),data),null,data,"OK");
         }
     }
-    private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected){
+    private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected,Draft exact){
         return new ToolCallback(){
             public ToolDefinition getToolDefinition(){return new DefaultToolDefinition(name,DESCRIPTIONS.get(name),
                 name.equals("prepare_credit")?DRAFT:name.equals("credit_status")?REF:NONE);}
@@ -190,6 +220,7 @@ class ConversationService {
                         if(args.size()!=2||!args.path("amount").isTextual()||!args.path("durationMonths").isIntegralNumber()
                             || !args.path("durationMonths").canConvertToInt()) throw new IllegalArgumentException();
                         draft=Draft.validate(args.path("amount").asText(),args.path("durationMonths").asInt());
+                        if(exact==null||!exact.equals(draft)) throw new IllegalArgumentException("Amounts or durations not identical");
                         invocation=Map.of("amount",draft.amount(),"durationMonths",draft.months());
                     }else if(name.equals("credit_status")){
                         String ref=args.path("reference").asText("");
