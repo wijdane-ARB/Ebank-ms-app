@@ -15,10 +15,10 @@ for(const origin of [web,kc]){
   assert.ok(origin.port);
 }
 const roles = [
-  {user:'amal',role:'CLIENT',home:'/client',label:'Espace client',menu:['Mes comptes','Mes crédits','Telegram'],denied:['/gestionnaire','/conseiller']},
-  {user:'samir',role:'CLIENT',home:'/client',label:'Espace client',menu:['Mes comptes','Mes crédits','Telegram'],denied:['/gestionnaire','/conseiller']},
-  {user:'conseiller',role:'CONSEILLER',home:'/conseiller',label:'Conseiller',menu:['Suivi conseiller'],denied:['/gestionnaire','/client']},
-  {user:'gestionnaire',role:'ADMIN',home:'/gestionnaire',label:'Gestionnaire',menu:['Administration'],denied:['/conseiller','/client']}
+  {user:'amal',role:'CLIENT',home:'/client',label:'Espace client',menu:['Mes comptes','Mes crédits','Telegram','Assistant E-Bank'],denied:['/gestionnaire','/conseiller']},
+  {user:'samir',role:'CLIENT',home:'/client',label:'Espace client',menu:['Mes comptes','Mes crédits','Telegram','Assistant E-Bank'],denied:['/gestionnaire','/conseiller']},
+  {user:'conseiller',role:'CONSEILLER',home:'/conseiller',label:'Conseiller',menu:['Suivi conseiller','Assistant E-Bank'],denied:['/gestionnaire','/client']},
+  {user:'gestionnaire',role:'ADMIN',home:'/gestionnaire',label:'Gestionnaire',menu:['Administration','Assistant E-Bank'],denied:['/conseiller','/client']}
 ];
 const passwords=Object.fromEntries(roles.map(({user})=>[user,process.env['EBANK_'+user.toUpperCase()+'_PASSWORD']]));
 assert.ok(Object.values(passwords).every(value=>typeof value==='string'&&value.length>=8),'Missing demo credentials');
@@ -29,6 +29,11 @@ const visible=l=>l.waitFor({state:'visible',timeout:30000});
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 const loginLabel='Se connecter à E-Bank';
 const configuration=web.origin+'/runtime.config.js';
+let stage='preflight';
+if(process.env.EBANK_QA_PROJECT==='ebank-spring-ai-qa'){
+  assert.equal(web.origin,'http://localhost:14500','Unexpected isolated Spring AI QA frontend');
+  assert.equal(kc.origin,'http://localhost:28500','Unexpected isolated Spring AI QA issuer');
+}
 async function preflight(){
   const config=await fetch(configuration,{redirect:'error'});
   assert.ok(config.ok);
@@ -43,13 +48,14 @@ async function expectHome(page,fixture){
   await visible(page.getByText(fixture.label,{exact:true}).first());
   const nav=page.getByRole('navigation',{name:'Navigation principale'});
   await visible(nav);
-  assert.deepEqual((await nav.getByRole('link').allTextContents()).map(s=>s.trim()),fixture.menu);
+  assert.deepEqual((await nav.getByRole('link').allTextContents()).map(s=>s.trim()),fixture.menu,'Exact role navigation mismatch');
   assert.equal(await button(page,loginLabel).count(),0);
 }
 async function verifyRole(browser,fixture){
   const ctx=await browser.newContext({viewport:{width:1440,height:900}});
   const page=await ctx.newPage();
   try{
+    stage=fixture.role+' initial login';
     await page.goto(web.origin+'/connexion',{waitUntil:'domcontentloaded'});
     await visible(button(page,loginLabel));
     const requestPromise=page.waitForRequest(r=>{
@@ -73,14 +79,25 @@ async function verifyRole(browser,fixture){
     assert.equal(claims.preferred_username,fixture.user);
     // No implicit promotion of a demo account into other banking roles.
     assert.deepEqual(claims.realm_access.roles.filter(x=>['CLIENT','CONSEILLER','ADMIN'].includes(x)),[fixture.role]);
+    stage=fixture.role+' exact role navigation';
     await expectHome(page,fixture);
     report(fixture.user+' login and exact role workspace/navigation');
+    stage=fixture.role+' authorized assistant route';
+    await page.getByRole('link',{name:'Assistant E-Bank',exact:true}).click();
+    await page.waitForURL(url=>url.origin===web.origin&&url.pathname==='/assistant',{timeout:30000});
+    await visible(heading(page,'Votre assistant E-Bank'));
+    await page.getByRole('link',{name:fixture.menu[0],exact:true}).click();
+    await expectHome(page,fixture);
+    report(fixture.user+' authorized assistant route and safe return, without inference');
+    stage=fixture.role+' authenticated login redirect';
     await page.goto(web.origin+'/connexion',{waitUntil:'domcontentloaded'});
     await expectHome(page,fixture);
     report(fixture.user+' direct authenticated login route redirected');
+    stage=fixture.role+' refresh';
     await page.reload({waitUntil:'domcontentloaded'});
     await expectHome(page,fixture);
     report(fixture.user+' refresh restores role-specific workspace');
+    stage=fixture.role+' cross-role denied routes';
     for(const target of fixture.denied){
       await page.goto(web.origin+target,{waitUntil:'domcontentloaded'});
       await visible(heading(page,'Accès refusé'));
@@ -90,6 +107,7 @@ async function verifyRole(browser,fixture){
       await expectHome(page,fixture);
     }
     report(fixture.user+' unauthorized route denial and safe return');
+    stage=fixture.role+' theme and mobile';
     if(fixture.user==='gestionnaire'){
       await button(page,'Activer le mode sombre').click();
       assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
@@ -103,6 +121,7 @@ async function verifyRole(browser,fixture){
       }
       report('gestionnaire theme toggle and mobile shell');
     }
+    stage=fixture.role+' logout and protected navigation';
     await button(page,'Se déconnecter').click();
     await page.waitForURL(url=>url.origin===web.origin && url.pathname==='/connexion',{timeout:30000});
     await visible(button(page,loginLabel));
@@ -124,4 +143,4 @@ async function verifyRole(browser,fixture){
  const browser=await chromium.launch({executablePath:process.env.EBANK_CHROMIUM||undefined,headless:true,chromiumSandbox:false});
  try{for(const fixture of roles) await verifyRole(browser,fixture);}
  finally{await browser.close();}
-})().catch(error=>{console.error(error.name+': role browser verification failed (credentials and tokens omitted)');process.exitCode=1;});
+})().catch(error=>{console.error('FAIL role browser stage: '+stage+' ('+error.name+') (credentials and tokens omitted)');process.exitCode=1;});
