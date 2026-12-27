@@ -149,6 +149,30 @@ async function api(session,path,method='GET',data,expected=[200]){
   assert.ok(expected.includes(r.status()),method+' '+path.split('?')[0]+' HTTP '+r.status());
   return {status:r.status(),body:r.status()===204?null:await r.json().catch(()=>null)};
 }
+// A recreated service can become healthy before Eureka/Gateway routing converges.
+// Probe only the authenticated, side-effect-free OpenAPI route, with a strict budget.
+// Never retry the actual chat/confirm POST, even when it receives a transient status.
+async function awaitAiRoute(session){
+  assert.ok(session?.token&&session?.page,'Authenticated QA route probe required');
+  const target=new URL('/api/ai/openapi',web);
+  assert.equal(target.origin,web.origin);
+  const deadline=Date.now()+90_000;
+  let attempts=0;
+  while(Date.now()<deadline){
+    attempts++;
+    const r=await session.page.request.get(target.href,{headers:{Authorization:'Bearer '+session.token},timeout:Math.min(5_000,Math.max(1,deadline-Date.now())),failOnStatusCode:false,maxRedirects:0});
+    if(r.status()===200){
+      const doc=await r.json();
+      assert.ok(doc?.paths?.['/api/ai/chat']?.post,'Unexpected OpenAPI document');
+      check('authenticated AI route ready after '+attempts+' read-only probe(s)');
+      return;
+    }
+    assert.ok([502,503].includes(r.status()),'Unexpected authenticated AI readiness HTTP '+r.status());
+    if(Date.now()+2000>=deadline)break;
+    await wait(2000);
+  }
+  throw Error('Authenticated AI route remained unavailable within 90s readiness budget');
+}
 async function actualCredits(session){
   return (await api(session,'/api/credits/page?page=0&size=20')).body;
 }
@@ -391,6 +415,7 @@ async function outage(browser){
     const accounts=await actualAccounts(session);
     const expected=process.env.EBANK_QA_AI_OUTAGE_EXPECT||'OFFLINE';
     assert.ok(['OFFLINE','UNAVAILABLE'].includes(expected));
+    await awaitAiRoute(session);
     await openWorkspace(page);
     const received=await safelyRecord(page,'Indisponibilité réelle et accès bancaire conservé',()=>ask(page,'Quel est mon solde total ?'));
     assert.equal(received.body.status,expected,'No fabricated success during controlled outage');
