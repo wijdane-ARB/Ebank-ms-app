@@ -1,0 +1,96 @@
+<section class="assistant-surface" [class.compact]="compact()" aria-label="E-Bank Assistant">
+  <header class="assistant-top">
+    <div class="assistant-identity">
+      <span class="assistant-emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5c1.1 5.4 4.1 8.4 9.5 9.5-5.4 1.1-8.4 4.1-9.5 9.5C10.9 16.1 7.9 13.1 2.5 12 7.9 10.9 10.9 7.9 12 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m5 3 .5 2.5L8 6l-2.5.5L5 9l-.5-2.5L2 6l2.5-.5L5 3Z" fill="currentColor"/></svg>
+      </span>
+      <div><h2>E-Bank Assistant</h2><span>{{roleLabel()}} · Assistance sécurisée</span></div>
+    </div>
+    <div class="assistant-header-actions">
+      @if (compact()) {
+        <a class="assistant-icon-button" routerLink="/assistant" title="Ouvrir l’espace assistant" aria-label="Ouvrir l’espace assistant">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 4h7v7M20 4l-9 9M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      }
+      <button type="button" class="assistant-icon-button" (click)="clear()" [disabled]="session.busy() || !!session.pending() || !session.messages().length" title="Nouvelle conversation" aria-label="Effacer la conversation">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 7h12M9 7V4h6v3M8 7l1 13h6l1-13M11 10v7m2-7v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      @if (compact()) {
+        <button type="button" class="assistant-icon-button" (click)="close.emit()" aria-label="Fermer l’assistant" title="Fermer l’assistant">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      }
+    </div>
+  </header>
+  <div class="assistant-body" #conversation role="log" aria-label="Conversation" aria-live="polite" [attr.aria-busy]="session.busy()">
+    @if (!session.messages().length) {
+      <div class="assistant-welcome">
+        <p class="assistant-kicker">Votre espace d’assistance</p>
+        <h3>Comment puis-je vous aider ?</h3>
+        <p>{{intro()}}</p>
+        <div class="assistant-prompts" aria-label="Questions suggérées">
+          @for (suggestion of suggestions(); track suggestion) {
+            <button class="assistant-prompt" type="button" [disabled]="session.busy() || !!session.pending() || session.confirmationUncertain()" (click)="ask(suggestion)">
+              <span>{{suggestion}}</span><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          }
+        </div>
+      </div>
+    }
+    @for (item of session.messages(); track item.index) {
+      <article class="assistant-message" [class.is-user]="item.kind==='user'">
+        <span class="assistant-message-author">{{item.kind==='user' ? 'Vous' : 'E-Bank Assistant'}}</span>
+        <div class="assistant-bubble">{{item.text}}</div>
+        @if (item.cards.length) {
+          <div class="assistant-cards">
+            @for (card of item.cards; track $index) {
+              <section class="assistant-info-card">
+                <h4>{{card.title}}</h4>
+                <dl>@for (field of card.fields; track field.label) {
+                  <div><dt>{{field.label}}</dt><dd>{{field.value}}</dd></div>
+                }</dl>
+              </section>
+            }
+          </div>
+        }
+      </article>
+    }
+    @if (session.pending(); as pending) {
+      <section class="assistant-confirm" aria-labelledby="assistant-credit-title">
+        <div class="assistant-confirm-head"><span class="assistant-tag">Préparation uniquement</span><span class="assistant-security-symbol" aria-hidden="true">✓</span></div>
+        <h3 id="assistant-credit-title">Vérifiez votre demande de crédit</h3>
+        @if (session.confirmationUncertain()) {<p>Le résultat de votre confirmation est incertain. Consultez l’historique de vos demandes avant de prendre une nouvelle décision.</p>} @else {<p>Le crédit n’est pas envoyé tant que vous n’avez pas confirmé ces informations.</p>}
+        <dl class="assistant-confirm-facts">
+          <div><dt>Montant</dt><dd>{{formatMoney(pending.amount)}}</dd></div>
+          <div><dt>Durée</dt><dd>{{pending.durationMonths}} mois</dd></div>
+        </dl>
+        <p class="assistant-expiry">Valide jusqu’à {{dateTime(pending.expiresAt)}}.</p>
+        <div class="assistant-confirm-actions">
+          <button type="button" class="button" (click)="confirm()" [disabled]="session.busy() || session.confirmationUncertain()">Confirmer la demande</button>
+          <button type="button" class="button secondary" (click)="cancel()" [disabled]="session.busy()">Annuler</button>
+        </div>
+      </section>
+    }
+    @if (session.busy()) {
+      <div class="assistant-typing" role="status"><span class="assistant-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{session.action()==='chat'?'L’assistant prépare sa réponse…':'Traitement en cours…'}}</div>
+    }
+    @if (session.confirmationUncertain()) {
+      <div class="assistant-alert" role="status"><strong>Vérification requise</strong><p>Pour éviter un doublon, aucune nouvelle confirmation ni nouvelle préparation ne sera lancée. Vérifiez votre historique, puis effacez la conversation lorsque cette préparation n’est plus active.</p><a routerLink="/client/credits">Consulter mon historique de crédits</a></div>
+    }
+    @if (session.error(); as error) {
+      <div class="assistant-alert" role="alert"><strong>Information</strong><p>{{error}}</p>
+        <a [routerLink]="home()">Revenir à mon espace bancaire</a>
+      </div>
+    }
+  </div>
+  <form class="assistant-composer" (submit)="send($event)">
+    <label [attr.for]="compact()?'assistant-message-floating':'assistant-message-full'">{{session.pending()?'Confirmez ou annulez la préparation en cours':'Votre message'}}</label>
+    <div class="assistant-input">
+      <textarea [id]="compact()?'assistant-message-floating':'assistant-message-full'" [value]="draft()" (input)="onInput($event)" [disabled]="session.busy() || !!session.pending() || session.confirmationUncertain()" [attr.maxlength]="maxLength" rows="2" placeholder="Posez votre question…" autocomplete="off" spellcheck="true"></textarea>
+      <button type="submit" class="assistant-send" [disabled]="!canSend()" title="Envoyer" aria-label="Envoyer le message">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12 12 5l7 7M12 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <div class="assistant-caption"><span>Les réponses ne constituent pas une décision de crédit. Ne partagez pas de mot de passe ni de données confidentielles.</span><span>{{draft().length}} / {{maxLength}}</span></div>
+  </form>
+</section>

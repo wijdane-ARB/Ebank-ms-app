@@ -202,3 +202,10 @@ export const publicOnly: CanActivateFn = () => {
 export const signedInOnly: CanActivateFn = () => {
   return inject(Auth).authenticated() || inject(Router).parseUrl('/connexion');
 };
+
+// Assistant access is restricted to an existing banking workspace entitlement.
+export const assistantGuard: CanActivateFn = () => {
+  const auth=inject(Auth), router=inject(Router);
+  if(!auth.authenticated()) return router.parseUrl('/connexion');
+  return auth.hasWorkspace() || router.parseUrl('/acces-refuse');
+};
