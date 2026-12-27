@@ -93,7 +93,7 @@ test('no confirmation request emitted until explicit action; concurrent click ca
   assert.equal(h.requests.length,2);
   assert.equal(h.requests[1].path,'/api/ai/confirm');
   assert.deepEqual(plain(h.requests[1].body),{sessionId:h.requests[0].body.sessionId,operationId:operation});
-  answer(h.requests[1],'Demande enregistrée',{pending:null,data:{reference:'REQ-TEST',status:'PENDING',amount:'30000',durationMonths:24}});
+  answer(h.requests[1],'Demande enregistrée',{pending:null,status:'CONFIRMED',data:{reference:'REQ-TEST',status:'PENDING',amount:'30000',durationMonths:24}});
   await confirm;
   assert.equal(svc.pending(),null);
   assert.equal(svc.messages().at(-1).cards[0].fields[0].value,'REQ-TEST');
@@ -152,4 +152,29 @@ test('clear only uses current session and starts another random session even aft
   const again=svc.send('Une autre question');
   assert.notEqual(h.requests[2].body.sessionId,h.requests[0].body.sessionId);
   answer(h.requests[2]);await again;
+});
+
+test('backend HTTP 200 UNCERTAIN consumption locks new drafts even without a pending card',async()=>{
+  const h=harness(),svc=h.service;
+  const chat=svc.send('Prépare une demande');
+  answer(h.requests[0],'Préparation',{pending:draft(),status:'NEEDS_CONFIRMATION'});await chat;
+  const confirm=svc.confirm();
+  answer(h.requests[1],'Résultat incertain',{status:'UNCERTAIN',pending:null,data:null});await confirm;
+  assert.equal(svc.pending(),null);
+  assert.equal(svc.confirmationUncertain(),true);
+  assert.match(svc.error(),/incertain/);
+  await svc.confirm();await svc.send('Prépare une autre demande');
+  assert.equal(h.requests.length,2,'No repeated or replacement financial action');
+  const clear=svc.clear();h.requests[2].ok(undefined);await clear;
+  assert.equal(svc.confirmationUncertain(),false);
+});
+test('a purported confirmation lacking a valid receipt requires an actual status check',async()=>{
+  const h=harness(),svc=h.service;
+  const chat=svc.send('Prépare');
+  answer(h.requests[0],'Préparation',{pending:draft()});await chat;
+  const confirm=svc.confirm();
+  answer(h.requests[1],'Enregistrée',{status:'CONFIRMED',pending:null,data:{reference:null,status:'PENDING'}});await confirm;
+  assert.equal(svc.confirmationUncertain(),true);
+  await svc.send('Nouvelle demande');
+  assert.equal(h.requests.length,2);
 });

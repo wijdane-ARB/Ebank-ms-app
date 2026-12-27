@@ -16,6 +16,8 @@ export interface AssistantTurn {
   readonly reply: string;
   readonly pending: PendingAiCredit|null;
   readonly cards: readonly InfoCard[];
+  readonly status: string|null;
+  readonly verifiedReceipt: boolean;
 }
 export interface ChatMessage {
   readonly index:number;
@@ -137,7 +139,12 @@ export function parseTurn(value:unknown, sessionId:string, role:AssistantRole|nu
   // Render as plain text via interpolation (never as HTML).
   const reply=bounded(v['reply'],12000);
   if (reply===null) return null;
-  return {reply,pending:validatePending(v['pending'],role,now),cards:cardsFor(v['data'],role)};
+  const status=bounded(v['status'],40);
+  const data=record(v['data']);
+  const verifiedReceipt=status==='CONFIRMED' && role==='CLIENT' && !!data &&
+    typeof data['reference']==='string' && /^[A-Za-z0-9_-]{1,64}$/.test(data['reference']) &&
+    ['PENDING','ACCEPTED','REJECTED'].includes(String(data['status']));
+  return {reply,pending:validatePending(v['pending'],role,now),cards:cardsFor(v['data'],role),status,verifiedReceipt};
 }
 export function operationPayload(sessionId:string,pending:PendingAiCredit,role:AssistantRole|null,now=Date.now()):Readonly<{sessionId:string;operationId:string}>|null {
   // Amount and duration never come from editable form input at confirmation time.

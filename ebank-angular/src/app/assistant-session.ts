@@ -111,7 +111,16 @@ export class AssistantSession {
     }
     this.push('assistant',turn.reply,turn.cards);
     this.updateDraft(turn.pending);
-    if(mutation && turn.pending===null) this.uncertain.set(false);
+    // The backend deliberately uses a successful HTTP response with the
+    // status UNCERTAIN after consuming an operation whose final result cannot
+    // be established. A 2xx alone is not proof that a credit exists.
+    if(turn.status==='UNCERTAIN' || (mutation && !turn.verifiedReceipt &&
+        turn.status!=='CANCELLED' && turn.status!=='EXPIRED')) {
+      this.uncertain.set(true);
+      this.failure.set(cleanFailure(0,true));
+    } else if(mutation && turn.verifiedReceipt && turn.pending===null) {
+      this.uncertain.set(false);
+    }
   }
   async send(input:string):Promise<void>{
     const message=validMessage(input);
