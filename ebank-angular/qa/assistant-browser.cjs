@@ -174,9 +174,12 @@ async function action(page,endpoint,trigger,delta=1,expected=[200,201]){
   },{before,delta,reply:body.reply},{timeout:30000});
   return {body,request:res.request().postDataJSON()};
 }
-async function ask(page,text){
+async function ask(page,text,scenario='chat'){
   await page.locator('#assistant-message-full').fill(text);
-  return action(page,'/api/ai/chat',()=>button(page,'Envoyer le message').click(),2);
+  const start=Date.now();
+  const result=await action(page,'/api/ai/chat',()=>button(page,'Envoyer le message').click(),2);
+  console.log(`READOUT ${scenario}: ${result.body.status}; elapsedMs=${Date.now()-start}; structured=${result.body.data!=null}; pending=${result.body.pending!=null}`);
+  return result;
 }
 function draft(result,amount,months){
   const {body,request}=result;
@@ -316,27 +319,38 @@ async function clientReads(browser){
   const session=await openUser(browser,'amal'),page=session.page;
   try{
     await openWorkspace(page);
-    const own=await actualAccounts(session);
-    const accounts=genuineRead(await safelyRecord(page,'Comptes bancaires personnels',()=>ask(page,'Mes comptes bancaires')));
-    assert.equal(accounts.totalElements,own.length);
-    assert.ok(Array.isArray(accounts.items));
-    assert.equal(sumBalance(accounts.items),sumBalance(own));
-    const credits=genuineRead(await ask(page,'Combien de demandes de crédit ai-je déposées ?'));
-    const actual=await actualCredits(session);
-    assert.equal(credits.totalElements,actual.totalElements);
-    assert.ok(credits.items.every(x=>actual.items.some(a=>a.reference===x.reference)));
-    if(actual.items.length){
+    await runCase('client-accounts',async()=>{
+      const own=await actualAccounts(session);
+      const accounts=genuineRead(await safelyRecord(page,'Comptes bancaires personnels',()=>ask(page,'Mes comptes bancaires','accounts')));
+      assert.equal(accounts.totalElements,own.length);
+      assert.ok(Array.isArray(accounts.items));
+      assert.equal(sumBalance(accounts.items),sumBalance(own));
+      check('accounts matched authorized banking API');
+    });
+    await runCase('client-credit-history',async()=>{
+      const credits=genuineRead(await safelyRecord(page,'Historique des crédits',()=>ask(page,'Combien de demandes de crédit ai-je déposées ?','credit-history')));
+      const actual=await actualCredits(session);
+      assert.equal(credits.totalElements,actual.totalElements);
+      assert.ok(credits.items.every(x=>actual.items.some(a=>a.reference===x.reference)));
+      check('credit history matched authorized banking API');
+    });
+    await runCase('client-credit-status',async()=>{
+      const actual=await actualCredits(session);
+      if(!actual.items.length){console.log('SKIP individual credit status: no fixture credit exists yet');return;}
       const selected=actual.items[0];
-      const status=genuineRead(await ask(page,'Quel est le statut de la demande '+selected.reference+' ?'));
+      const status=genuineRead(await safelyRecord(page,'Statut du crédit',()=>ask(page,'Quel est le statut de la demande '+selected.reference+' ?','credit-status')));
       assert.equal(status.reference,selected.reference);
       assert.equal(status.status,selected.status);
-    }else console.log('SKIP individual credit status: no fixture credit exists yet');
-    const notifications=genuineRead(await ask(page,'Mes notifications'));
-    const real=(await api(session,'/api/notifications')).body;
-    assert.ok(Array.isArray(notifications.items)&&Array.isArray(real));
-    assert.ok(notifications.items.every(n=>real.some(a=>a.reference===n.reference&&a.status===n.status)));
+      check('individual credit status matched authorized banking API');
+    });
+    await runCase('client-notifications',async()=>{
+      const notifications=genuineRead(await safelyRecord(page,'Notifications personnelles',()=>ask(page,'Mes notifications','notifications')));
+      const real=(await api(session,'/api/notifications')).body;
+      assert.ok(Array.isArray(notifications.items)&&Array.isArray(real));
+      assert.ok(notifications.items.every(n=>real.some(a=>a.reference===n.reference&&a.status===n.status)));
+      check('notifications matched authorized banking API');
+    });
     await screenshot(page,'assistant-client-reads');
-    check('actual accounts, credit history/status and notification tools matched authorized banking APIs');
   }finally{await page.close();}
 }
 async function staff(browser){
@@ -420,4 +434,3 @@ async function run(){
   if(failures)process.exitCode=1;
 }
 run().catch(e=>{console.error('FAIL live assistant QA:',e.name,String(e.message).slice(0,400));process.exitCode=1});
-
