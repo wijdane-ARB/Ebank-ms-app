@@ -97,9 +97,12 @@ class TelegramWorkflow {
             l.telegramUserId=null; l.bindingId=null; l.clearPending();
         }));
     }
-    GrantIssued grant(GrantInput in) {
+    GrantIssued grant(GrantInput in) { return grant(in,null); }
+    GrantIssued grantForAi(AiGrantInput in) { return grant(in.grantInput(),in.bindingId()); }
+    private GrantIssued grant(GrantInput in,String expectedBinding) {
         return tx.execute(s->{
             TelegramLink link=links.lockTelegram(in.telegramUserId()).orElseThrow(TelegramWorkflow::notLinked);
+            if(expectedBinding!=null && !Credentials.constantEquals(expectedBinding,link.bindingId)) throw notLinked();
             String token=Credentials.hmac(botKey,"credit-grant-v1\0"+link.bindingId+"\0"+in.intentId());
             String key=Credentials.sha256(token);
             var existing=grants.findById(key);
@@ -136,6 +139,24 @@ class TelegramWorkflow {
     }
     CreditView get(long telegramId,String reference) {
         return tx.execute(s->credits.one(links.lockTelegram(telegramId).orElseThrow(TelegramWorkflow::notLinked).ownerKey,reference));
+    }
+    // Binding rotates on every association; the new AI transport cannot use a
+    // conversation or confirmation prepared for a revoked/reassigned identity.
+    AiBinding aiBinding(long telegramId) {
+        return tx.execute(s->links.lockTelegram(telegramId)
+            .filter(l->l.bindingId!=null).map(l->new AiBinding("LINKED",l.bindingId))
+            .orElseGet(()->new AiBinding("UNLINKED",null)));
+    }
+    private TelegramLink lockedBinding(long id,String binding) {
+        TelegramLink link=links.lockTelegram(id).orElseThrow(TelegramWorkflow::notLinked);
+        if(binding==null || !Credentials.constantEquals(binding,link.bindingId)) throw notLinked();
+        return link;
+    }
+    List<CreditView> listForAi(long id,String binding) {
+        return tx.execute(s->credits.recentMine(lockedBinding(id,binding).ownerKey));
+    }
+    CreditView getForAi(long id,String binding,String reference) {
+        return tx.execute(s->credits.one(lockedBinding(id,binding).ownerKey,reference));
     }
     private String hashCodeForLink(String owner,String code) {
         return Credentials.hmac(botKey,"link-code-v1\0"+owner+"\0"+code);

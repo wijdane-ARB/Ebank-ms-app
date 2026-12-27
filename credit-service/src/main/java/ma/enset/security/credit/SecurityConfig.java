@@ -42,6 +42,8 @@ class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,"/actuator/health","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html").permitAll()
                 // Every internal endpoint requires its scoped machine key in InternalApi.
                 .requestMatchers("/internal/telegram/**","/internal/mcp/**").permitAll()
+                .requestMatchers(HttpMethod.GET,"/internal/ai/telegram/link/*","/internal/ai/telegram/credits","/internal/ai/telegram/credits/*").permitAll()
+                .requestMatchers(HttpMethod.POST,"/internal/ai/telegram/grants").permitAll()
                 .requestMatchers("/api/credits","/api/credits/**","/api/telegram/**").hasRole("CLIENT")
                 .requestMatchers("/api/advisor/**").hasRole("CONSEILLER")
                 .anyRequest().denyAll())

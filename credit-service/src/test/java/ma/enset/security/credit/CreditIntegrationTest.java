@@ -35,10 +35,12 @@ import org.springframework.web.server.ResponseStatusException;
 class CreditIntegrationTest {
     private static final String BOT="bot-fixture-"+"x".repeat(32);
     private static final String MCP="mcp-fixture-"+"y".repeat(32);
+    private static final String AI="ai-fixture-"+"z".repeat(32);
     private static final String HEADER="X-Ebank-Service-Key";
     @DynamicPropertySource static void configure(DynamicPropertyRegistry r) {
         r.add("ebank.bot-key",()->BOT);
         r.add("ebank.mcp-key",()->MCP);
+        r.add("ebank.ai-telegram-key",()->AI);
     }
     static final Identity.Owner ALICE=new Identity.Owner("owner-alice",1L);
     static final Identity.Owner BOB=new Identity.Owner("owner-bob",2L);
@@ -188,6 +190,38 @@ class CreditIntegrationTest {
         mvc.perform(get("/api/credits").with(as("advisor","CONSEILLER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/advisor/stats").with(as("alice","CLIENT"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/advisor/stats").with(as("admin","ADMIN"))).andExpect(status().isForbidden());
+    }
+
+    @Test void aiTelegramBindingIsMachineOnlyAndRevocationInvalidatesOldConversation() throws Exception {
+        mvc.perform(get("/internal/ai/telegram/link/123")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/internal/ai/telegram/link/123").header(HEADER,BOT)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/internal/ai/telegram/link/123").header(HEADER,MCP)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/internal/ai/telegram/link/123").header(HEADER,AI)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UNLINKED"));
+        var receipt=beginLink(ALICE,123L); telegram.confirm(ALICE.ownerKey(),receipt.code());
+        var binding=telegram.aiBinding(123L).bindingId(); assertThat(binding).isNotBlank();
+        var alice=workflow.submitAngular(ALICE,INPUT,"alice-existing-001");
+        mvc.perform(get("/internal/ai/telegram/credits").header(HEADER,AI).param("telegramUserId","123").param("bindingId",binding))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].reference").value(alice.reference()));
+        mvc.perform(get("/internal/ai/telegram/credits/"+alice.reference()).header(HEADER,AI).param("telegramUserId","123").param("bindingId",binding))
+            .andExpect(status().isOk());
+        String body="{\"telegramUserId\":123,\"amount\":\"250.20\",\"durationMonths\":6,\"intentId\":\"ai-intent-123456\",\"bindingId\":\""+binding+"\"}";
+        mvc.perform(post("/internal/ai/telegram/grants").header(HEADER,BOT).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/internal/telegram/link/redeem").header(HEADER,AI).contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"invalid\",\"telegramUserId\":123}")).andExpect(status().isUnauthorized());
+        String response=mvc.perform(post("/internal/ai/telegram/grants").header(HEADER,AI).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var grant=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).get("grant").asText();
+        assertThat(credits.count()).isEqualTo(1);  // grant creation is not a submission
+        telegram.revoke(ALICE.ownerKey());var second=beginLink(BOB,123L);telegram.confirm(BOB.ownerKey(),second.code());
+        var newBinding=telegram.aiBinding(123L).bindingId(); assertThat(newBinding).isNotEqualTo(binding);
+        mvc.perform(get("/internal/ai/telegram/credits").header(HEADER,AI).param("telegramUserId","123").param("bindingId",binding)).andExpect(status().isForbidden());
+        mvc.perform(post("/internal/ai/telegram/grants").header(HEADER,AI).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        assertStatus(403,()->telegram.useGrant(grant));
+        mvc.perform(get("/internal/ai/telegram/credits/"+alice.reference()).header(HEADER,AI).param("telegramUserId","123").param("bindingId",newBinding)).andExpect(status().isNotFound());
+        String newBody=body.replace(binding,newBinding);
+        String newResponse=mvc.perform(post("/internal/ai/telegram/grants").header(HEADER,AI).contentType(MediaType.APPLICATION_JSON).content(newBody)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var newGrant=new com.fasterxml.jackson.databind.ObjectMapper().readTree(newResponse).get("grant").asText();
+        var a=telegram.useGrant(newGrant);assertThat(a.customerId()).isEqualTo(BOB.customerId());
+        assertThat(telegram.useGrant(newGrant).reference()).isEqualTo(a.reference());
+        assertThat(credits.count()).isEqualTo(2);
     }
 
     @Test void rejectsInvalidMonetaryAndTemporalInputs() throws Exception {

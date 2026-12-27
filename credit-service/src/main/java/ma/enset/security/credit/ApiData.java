@@ -18,6 +18,14 @@ final class ApiData {
                       @Min(1) @Max(600) int durationMonths,
                       @NotBlank @Pattern(regexp="[0-9A-Za-z_-]{12,96}") String intentId) {}
     record SubmitGrant(@NotBlank @Size(max=96) String grant) {}
+    record AiBinding(String status,String bindingId) {}
+    record AiGrantInput(@Positive long telegramUserId,
+                        @NotNull @DecimalMin("0.01") @Digits(integer=12,fraction=2) BigDecimal amount,
+                        @Min(1) @Max(600) int durationMonths,
+                        @NotBlank @Pattern(regexp="[0-9A-Za-z_-]{12,96}") String intentId,
+                        @NotBlank @Pattern(regexp="[0-9a-fA-F-]{36}") String bindingId) {
+        GrantInput grantInput() { return new GrantInput(telegramUserId,amount,durationMonths,intentId); }
+    }
 
     record CreditView(Long id,String reference,Long customerId,BigDecimal amount,int durationMonths,
                       CreditStatus status,SubmissionChannel channel,Instant submittedAt,Instant decidedAt,
