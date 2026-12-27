@@ -2,30 +2,30 @@
 
 ## Décision de livraison
 
-**Candidat local révisable. Pas d'autorisation de remplacer le déploiement principal.** L'extension est autonome sur `feature/spring-ai-banking-agent`, à partir de `a566848` (onboarding sécurisé). `main` distant vérifié à `e4b55a7`; aucune publication. Le déploiement officiel et les données précédentes sont conservés; Docker Desktop était manuellement en pause au début de cette intervention; la reprise a ensuite été autorisée. La construction source et la recette Docker/Keycloak/Kafka/Telegram réseau et les captures Angular live sont des jalons distincts; le démarrage Keycloak QA est déjà vérifié, la validation intégrée finale reste en cours. Ne pas présenter une capture de fixture ni des tests unitaires comme une recette officielle.
+**Candidat local révisable : recette Docker/web/bancaire PASS; Telegram externe en cours. Pas d'autorisation de remplacer le déploiement principal.** Branche `feature/spring-ai-banking-agent` issue de `a566848`. `main` distant vérifié initialement à `e4b55a7`; aucune publication. Le daemon a été repris sur autorisation; les 13 services officiels, les ports 4200/28090 et les données historiques demeurent préservés. Sept images sources modifiées construites; pile QA 14 services sur 14500/28500 et six volumes dédiés. Agent final code `0464180`, image `sha256:42354ae5a7cbe32c949dca9f1a2ebcdc4cc107aa7f8c3b18084c096f789812c6`. Les tests et preuves ci-après concernent uniquement des données fictives.
 
 ## Tests exécutés (pas de décompte double)
 
 | Module | Réussis | Ignorés | Provenance |
 |---|---:|---:|---|
-| ai-agent-service | 31 | 0 | JUnit : 26 tests dialogue/sécurité et 5 HTTP MockMvc; Java 21.0.9 / Maven 3.9.16, `mvn -o -B -ntp clean verify`. JAR SHA-256 `407AB337D9C6F6CFE12C4C3AE18C9D36B554783BDBBD09D832B6A2A49F6900F7`. |
-| Credit Service | 17 | 1 | Tests H2 (dont nouvelle liaison Telegram atomique, réassociation, grant sans insertion, rejet clé incorrecte). Test PostgreSQL réel ignoré faute de serveur QA. |
+| ai-agent-service | 36 | 0 | JUnit : 31 tests dialogue/sécurité et 5 HTTP MockMvc; Java 21.0.9 / Maven 3.9.16, `mvn -o -B -ntp clean verify`. JAR SHA-256 `2F3FD3FE8212DD171E06AEA63958141247762EDCF386C1217EF087786363CE95`. |
+| Credit Service | 18 | 0 | 17 tests initiaux H2/contrats, plus migration réelle PostgreSQL fraîche et jetable PASS. Liaison Telegram atomique, réassociation, grant sans insertion, rejet clé incorrecte. |
 | Gateway | 4 | 0 | Routes exactes, HTTP 401, chemins internes interdits, OpenAPI protégé; `mvn -o verify`. |
 | Ebank Service | 8 | 0 | OpenFeign 5.0.4, six tests HTTP loopback et deux régressions, pas de redirect/retry, JWT et isolation, timeouts. |
 | Customer Service | 16 | 0 | Régression onboarding/digital access; JDK21, H2. |
 | Eureka Discovery | 1 | 0 | Démarrage contexte testé hors ligne. |
-| Notification Service | 4 | 1 | Tests existants H2; test PostgreSQL réel ignoré. |
+| Notification Service | 5 | 0 | 4 tests existants et PostgreSQL réel jetable : idempotence PASS. |
 | Angular | 48 | 0 | 32 historiques + 16 assistant, dont verrouillage après résultat incertain; typecheck et build production Node 22.24.0 passés. |
 | Python MCP | 7 | 0 | JWT RSA fictifs, appels JSON-RPC sur vrai transport Streamable HTTP/ASGI et aval simulé. Connexion loopback SDK 2025-11-25, 12 outils. |
 | Telegram | 21 | 0 | 9 historiques et 12 tests supplémentaires, dont dispatch indépendant par utilisateur et limites de concurrence; vrai MCP socket loopback, aucun polling réseau externe. |
-| **Total** | **157** | **2** | 0 échec final des suites énumérées. Les tests ignorés ne sont pas déclarés réussis. |
+| **Total** | **164** | **0** | 0 échec des suites finales. Les deux tests PostgreSQL initialement ignorés ont été exécutés séparément sur une base fraîche jetable, sans doubler les totaux. |
 
 ## Tests réels, distinction stricte
 
 1. **Ollama local** : Qwen2.5:7b, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`. Vrai appel `/api/chat` outil fictif `demo_add(7,5)` passé, 45,183 ms à froid.
 2. **Vrai Spring AI + MCP, aval simulé** : service Java port 18865, Python MCP 18862, vrai Qwen; JWT RSA de fixture, statut OK, 100,01 MAD / un compte; 83,27 s CPU, deux lectures mockées, zéro soumission. JAR initial `495896500A91D2D0B069D9C36DE25DED33404C9C969827031D6AA39930BF3714`. Arrêt des deux processus confirmé. Voir `ai-agent-service/VERIFICATION.md`.
 3. **Vraies APIs bancaires, identité de fixture / H2, pas Docker** : Customer-Service (JAR exact onboarding), Ebank-Service OpenFeign, Credit-Service, Gateway, Spring AI Agent et MCP Python réellement démarrés sur six ports loopback distincts, données fictives. Autorité JWT RSA de fixture séparée, pas de Keycloak. Le premier scénario de recette échouait sur la gestion d'un HTTP 401 sans corps du script; corrigé sans changement d'application. Le deuxième a validé JWT, Gateway, OpenAPI et vrai solde de 22 950 MAD via Spring AI/Qwen/MCP (7,56 s) mais la demande suivante en contexte était mal routée (status OK, pas de résumé). **Aucune insertion**. Correction : traiter `DEMANDE ACTUELLE`, filtrer les outils autorisés, valider indépendamment le montant et la durée exprimés, rejeter ambiguïté/négation et les valeurs différentes; le modèle doit toujours appeler l'outil MCP de préparation. Six tests additionnels, total 27/27. Nouvelle recette avec JAR final **PASS**, voir les résultats consolidés ci-dessous.
-4. **Docker réel, état intermédiaire** : Docker Desktop repris; validation Compose et guard QA passées, 14 services + init Kafka et 6 volumes indépendants prévus; ports 14500/28500 exclusivement localhost; 4200/28090 préservés. Keycloak QA a réellement démarré; le bootstrap d'onboarding isolé et les permissions à périmètre limité sont vérifiés, sans reconfigurer Keycloak officiel. Trois images sources ont été construites et Angular reconstruit; quatre builds Java sont en cours au point de rédaction. Pas encore de GO sur les 14 services ni les recettes Docker PostgreSQL/Kafka/navigateur/Telegram. Ne pas confondre la recette historique du 26/12 avec cette extension.
+4. **Docker réel : PASS web/bancaire et reprise.** Les sept images changées ont été reconstruites depuis les sources; 14 services permanents démarrés (sondes configurées healthy), init Kafka code 0, seules les interfaces QA 14500/28500 exposées, six volumes propres. Keycloak QA avec bootstrap et délégation limitée, vrais PostgreSQL, Kafka, Angular et passerelle ont été utilisés. La recette Telegram externe reste distincte et en cours; son préflight dédié est PASS. Voir les résultats intégrés ci-dessous, et ne pas confondre les versions d'image du premier démarrage et du correctif final.
 
 5. **OpenAI** : option build/runtime préparée, starter/modèle téléchargés depuis Maven Central; compilation complète optionnelle interrompue pour privilégier le local. Aucun appel externe ni clé OpenAI. **Non validé en live.**
 
@@ -67,26 +67,58 @@ Commit de code `53964af`, mesures agrégées originales `a9393e9` dans [qa/evide
 
 Le parseur convertit les années décimales en mois entiers exacts et refuse mois fractionnaires, valeurs non positives, ambiguïtés et nouvelles demandes niées. Le montant partiel est conservé uniquement lorsqu'une réponse numérique non ambiguë complète une durée manquante; une nouvelle demande explicite efface les champs précédents. Aucun crédit ne part sans confirmation distincte. Angular conserve le verrou d'incertitude même sur 2xx si l'état n'est pas un reçu vérifié. Telegram conserve un seul poller, une file bornée de 100 mises à jour, 16 travailleurs utilisateur, quatre places chat IA et quatre places d'actions IA réservées; la capacité de polling et des commandes classiques est séparée de celle de l'inférence. Ces corrections ont été vérifiées par les suites actualisées ci-dessus; la nouvelle interface et ces limites doivent encore être exercées dans la pile intégrée.
 
+## Recette intégrée Docker réelle - résultat web/bancaire
+
+| Contrôle | Résultat et preuve |
+|---|---|
+| Construction source et démarrage | PASS 7 images changées, Angular reconstruit après correction du verrou incertain; 14 permanents et init Kafka exit 0, sondes configurées healthy, aucun OOM au relevé. [Démarrage initial](evidence/ai-docker-startup-20261227.txt); l'image de l'agent a ensuite été remplacée par le correctif final `0464180` (SHA ci-dessus). |
+| Authentification et rôles | PASS navigateur et vraies API Gateway/Keycloak : CLIENT (solde/comptes, propre historique/statut), CONSEILLER (agrégats), ADMIN (portefeuille), refus anonymes/inter-rôles, isolation, confirmation étrangère refusée, logout et annulation/rejeu vérifiés. Les tests ne donnent jamais de pouvoir de décision au modèle. |
+| Onboarding | PASS Keycloak réel, identité créée CLIENT seulement dans le groupe délégué, compte bancaire créé, mot de passe initial à changer, rattachement sûr, injection/duplication/inter-rôles refusés, isolation, demande Angular puis décision conseiller et notification Kafka. Activation d'un client existant sans recréation, liaison Telegram backend fictive et soumission MCP interne idempotente, panne IdP et reprise PASS. |
+| Persistance H2 | La première lecture de persistance après redémarrage a renvoyé HTTP 503. Retest **lecture seule** après readiness : PASS, 5 clients et 5 comptes, empreinte canonique identique, propriétaires et identités inchangés; aucune écriture lors du retest. Pas d'effacement de cette première anomalie transitoire. |
+| IA → crédit → Kafka/PostgreSQL | PASS préparation véritable (exacte, zéro insertion préalable), confirmation et rejeu = une ligne unique. Broker arrêté : crédit commis et outbox pending; reprise broker : création publiée avec référence comme clé. Consommateur arrêté : décision enregistrée, Kafka durable, zéro notification à cet instant; redémarrage : notification propriétaire récupérée, accès autre client interdit. Rejeu exact : lag groupe 0, une seule notification DB/API/UI. Redémarrage DB/service de notification et service/DB crédit : empreintes canoniques et référence acceptée inchangées. |
+| MCP notifications direct | PASS vrai Authorization Code + PKCE, HTTP 200 en MCP/notification privée, tableau vide puis non vide; égalité exacte des champs autorisés sur l'unique enregistrement fictif. |
+| Dépendance MCP indisponible | PASS `UNAVAILABLE` en 28,525 s, aucune carte/aucun brouillon, banque ordinaire disponible. |
+| Fournisseur Ollama inaccessible | Première tentative après redémarrage agent : HTTP 503 transitoire. Retest après douze sondes de readiness authentifiées en lecture seule : PASS `OFFLINE` 2,459 s, zéro donnée/brouillon et banque ordinaire disponible. Agent rétabli healthy; le modèle hôte partagé n'a jamais été arrêté. |
+| Tests PostgreSQL isolés | PASS migration fraîche et idempotence notifications dans une base jetable, 2/2, conteneur temporaire auto-supprimé sans volume persistant. Aucun accès aux données officielles ou QA existantes. |
+| Telegram externe | Préflight du bot dédié : getMe, aucun webhook, aucune mise à jour en attente PASS. Test réseau/chat et preuve finale encore en cours; ne pas assimiler le MCP interne et l'association fictive à un succès réseau. |
+
+Sources : [récapitulatif régression](evidence/ai-live-regression-20261227.txt), [pannes contrôlées et PostgreSQL réel](evidence/ai-dependency-outages-and-pg-tests-20261227.txt), `ebank-angular/qa/assistant-browser.cjs`, `tests/kafka-recovery.cjs`, `scripts/Test-AiDependencyOutage.ps1`. Données bancaires fictives exclusivement.
+
+### Défaillance contextuelle notifications : reproduction, correctif, validation réelle
+
+Les comptes, l'historique et le statut d'une référence précise fonctionnaient en navigateur, mais « Mes notifications » après d'autres tours renvoyait `UNAVAILABLE` de façon répétée, dont un essai à 50,808 s. Le MCP réel fonctionnait directement en données vides et non vides. Le défaut se situait donc dans le chemin conversationnel, sans preuve instrumentée de l'argument exact défectueux avant correction.
+
+Correctif `0464180` : pour une intention de lecture explicite et un outil connu, transmettre uniquement le tour courant, sans l'historique précédent; pour statut explicite, référence saisie exacte obligatoire, jamais inventée à partir de l'historique. Les outils sans paramètres n'acceptent que l'objet vide ou une représentation réellement absente/vide/nulle; tableaux, scalaires, champs supplémentaires et contenus JSON adjacents restent interdits. Préparation et confirmation conservent leurs validations strictes. Diagnostics QA optionnels par liste fermée : nom d'outil, étape, forme/nombre de champs et catégorie d'expiration du JWT, sans prompt, argument, identifiant, jeton, donnée bancaire ni exception brute; désactivés par défaut.
+
+| Retest navigateur final (image finale) | Temps | Vérification |
+|---|---:|---|
+| Notifications non vides, nouvelle session | 15,514 s | PASS égalité exacte référence/statut/canal/date et nombre avec API propriétaire |
+| Statut de la référence explicitement saisie, même session | 53,245 s | PASS référence/statut exacts |
+| Notifications après le statut, même session | 23,871 s | PASS données persistées non vides et exactes, aucun brouillon ni écriture |
+
+[Preuve du retest final incluant traces expurgées](evidence/ai-notification-focused-20261227.txt). Cela vérifie le correctif sur ces cas précis; les temps CPU réels varient fortement selon le tour et la charge. Aucun objectif de latence de production ni généralisation à toutes les formulations n'est démontré.
+
 ## Conformité académique
 
 Source officielle historique : [Projet E-Bank - Suite et Version Finale, Pr. Mohamed Youssfi](https://classroom.google.com/c/ODg2Mjg0NzYwODI4/a/OTAyODI4NjIyMjU1/details). Référence de conformité déjà validée : `docs/ACADEMIC_RELEASE_REVIEW.md` et `docs/SECURE_ONBOARDING_VERIFICATION.md`.
 
 | Exigence / extension | État scientifique pour la nouvelle branche |
 |---|---|
-| Architecture microservices, Eureka, Gateway, Angular, Keycloak | Source/contrats préservés, routes et tests unitaires validés; recette Docker complète à refaire. |
+| Architecture microservices, Eureka, Gateway, Angular, Keycloak | PASS vrai Docker, 14 services QA, trois rôles navigateur, Keycloak, Gateway/Eureka; application officielle inchangée. |
 | OpenFeign | Implémenté et testé indépendamment, commit `11483d7`. |
 | Spring AI ChatClient + Ollama + MCP | Implémenté; inférence et MCP réels attestés; le modèle sélectionne des outils, pas un système de décision. |
-| Authenticated REST, Swagger, Postman | JSON OpenAPI réellement servi avec JWT de fixture; collection sans secrets et contrôles exacts des routes. |
-| Solde / comptes propres | Vrai résultat de fixture bancaire via OpenFeign/MCP/Ollama testé. |
-| Crédit web préparé et confirmé explicitement | Contrat, état serveur et tests 31/31. Vraie recette hôte PASS : préparation, annulation, confirmation et rejeu, une seule ligne de crédit; voir ci-dessous. |
-| Telegram commandes et chat privé | 21/21 tests Python; réassociation atomique + binding, dispatch borné et indépendance des utilisateurs testés; nouveau réseau Telegram réel non testé car aucun token QA. |
-| Kafka outbox, décision, notification et persistance | Services/flux originaux inchangés; compression de scope : les tests historiques ne prouvent pas une recette réelle Kafka de la variante AI. PostgreSQL live, consumer recovery et replay à vérifier en QA. |
-| Isolation, expiration, logout, résilience | Tests des contrats, rôle, identités, états, erreur/offline; deux circuit breakers Resilience4j distincts et timeouts; aucun retry financier automatique. Recette live indisponibilité/reprise et navigateur à compléter. |
-| Documentation et démonstration | README FR, Mermaid, guide/rollback, scénario et collection préparés; captures Angular intelligentes uniquement après exécution réelle de la recette prévue. |
+| Authenticated REST, Swagger, Postman | PASS OpenAPI sécurisé en fixture et routes réelles Gateway/Keycloak; collection Postman sans secrets. |
+| Solde / comptes propres | PASS vrais comptes, historique, statut et notifications dans le navigateur QA, données comparées aux APIs propriétaires. |
+| Crédit web préparé et confirmé explicitement | Contrat et tests 36/36; PASS recette hôte et Docker réels, préparation, annulation, confirmation/rejeu, une seule ligne de crédit. |
+| Telegram commandes et chat privé | 21/21 tests Python; réassociation atomique + binding, dispatch borné et indépendance des utilisateurs testés; préflight réseau du bot QA dédié PASS; chat externe encore en cours. |
+| Kafka outbox, décision, notification et persistance | PASS crédit créé par IA, outbox broker en panne/reprise, décision/consommateur arrêté, notification récupérée, rejeu idempotent et PostgreSQL persistant. |
+| Isolation, expiration, logout, résilience | Tests des contrats, rôle, identités, états, erreur/offline; deux circuit breakers Resilience4j distincts et timeouts; aucun retry financier automatique. PASS navigateur et pannes contrôlées MCP/Ollama/IdP, readiness et reprise; charge prolongée non validée. |
+| Documentation et démonstration | README FR, Mermaid, guide/rollback, scénario et collection préparés; preuves réelles web et agrégats documentés; médias et preuve Telegram réseau en finalisation. |
 
 ## Limitations et décision humaine minimale
 
-1. Docker Desktop a repris avec autorisation; poursuivre exclusivement `ebank-spring-ai-qa` et son fichier privé, sans ports officiels, sans token Telegram réel ni OpenAI. Ne pas utiliser `down -v`.
-2. Terminer les quatre builds Java en cours, vérifier les images exactes et prouver 14 services, vrai Keycloak, PostgreSQL, Kafka, notifications, navigateur, onboarding, mémoire, panne IA/MCP et redémarrage. Ressources et accès de `host.docker.internal` à Ollama à mesurer. Pas de certificat de production.
-3. Pour un vrai chat Telegram externe, utiliser un **bot de recette distinct** ou approuver séparément l'arrêt temporaire du poller officiel avec restauration vérifiée. Jamais deux instances pollant le même token. Aucun besoin de Discord.
-4. Publier ou remplacer l'application officielle seulement après revue et autorisation distincte de l'utilisateur. L'ancien dossier, les sauvegardes, les 13 services et les volumes n'ont pas été modifiés. Aucune donnée bancaire réelle utilisée, aucun accès fournisseur externe.
+1. **GO académique local sur le périmètre web/bancaire validé; extension Telegram externe à terminer.** Pile candidate isolée, 14 services; aucune décision de déploiement officiel, publication ou fusion n'est prise. Utiliser exclusivement `ebank-spring-ai-qa` et ne jamais supprimer un volume pour cette recette.
+2. **CPU, non SLA.** Le modèle local ne garantit pas une réponse rapide ni un bon routage sur toutes les formulations. Le solde de fixture chaud est autour de 7,6 s, mais le navigateur réel a donné 15,514 à 53,245 s sur les lectures ciblées et certaines préparations locales jusqu'à 46,668 s. Les mesures ne prouvent ni débit ni gain causal; un modèle/accélérateur différent nécessiterait sa propre validation. Au démarrage, laisser les services atteindre la readiness authentifiée.
+3. **Telegram.** Bot réseau dédié, jamais deux pollers pour le même token. Préflight PASS; terminer la recette externe puis vérifier restauration et état officiel avant d'en déclarer le succès. [Guide Telegram](TELEGRAM_AI_LIVE_QA.md). Aucune intégration Discord.
+4. **Production bancaire publique : NO-GO.** TLS de production, gestion des secrets, audit de sécurité et conformité, haute disponibilité, limitations réseau et tests de charge à traiter. OpenAI non activé/non appelé, profil optionnel non validé. Aucune donnée bancaire réelle utilisée.
+5. Publier ou remplacer l'application officielle seulement après revue et autorisation distincte. L'ancien dossier, les sauvegardes, les 13 services et les volumes préexistants restent préservés; aucune fusion/push/déploiement réalisé.
