@@ -3,3 +3,4 @@ httpx==0.28.1
 pydantic==2.13.4
 starlette==1.6.0
 uvicorn==0.52.1
+pyjwt[crypto]==2.15.1
