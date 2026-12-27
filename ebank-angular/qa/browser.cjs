@@ -16,6 +16,7 @@ const passwords = [
 ];
 if (passwords.some(p => !p)) throw new Error('Set the three EBANK_*_PASSWORD demonstration variables.');
 const captureDir = resolve(process.env.EBANK_SCREENSHOTS || '.qa-screenshots');
+const record=require('../../tests/qa-screen-record.cjs').makeRecorder(captureDir,web.href,keycloak.href);
 const heading = (p,name) => p.getByRole('heading',{name});
 const button = (p,name) => p.getByRole('button',{name,exact:true});
 const link = (p,name) => p.getByRole('link',{name,exact:true});
@@ -107,11 +108,13 @@ async function run() {
     await visible(heading(amal,'Mes comptes'));
     await visible(amal.locator('.account').first());
     await safeScreenshot(amal,'angular-03-espace-client');
-    await link(amal,'Mes crédits').click();
-    await visible(heading(amal,'Demander un crédit'));
-    await safeScreenshot(amal,'angular-04-formulaire-credit');
-    const first = await create(amal,'12750,50',24,true);
-    const second = await create(amal,'8400',12,false);
+    await record(amal,'Consultation et ouverture du formulaire',async()=>{
+      await link(amal,'Mes crédits').click();
+      await visible(heading(amal,'Demander un crédit'));
+      await safeScreenshot(amal,'angular-04-formulaire-credit');
+    });
+    const first = await record(amal,'Première demande : formulaire, récapitulatif et confirmation',()=>create(amal,'12750,50',24,true));
+    const second = await record(amal,'Seconde demande Angular confirmée',()=>create(amal,'8400',12,false));
     assert.notEqual(first,second);
     await visible(amal.getByRole('row').filter({hasText:first}));
     await safeScreenshot(amal,'angular-07-historique');
@@ -150,15 +153,17 @@ async function run() {
     await visible(advisor.getByRole('row').filter({hasText:first}));
     await visible(heading(advisor,'Délai moyen de traitement'));
     await safeScreenshot(advisor,'angular-10-conseiller');
-    await advisor.getByLabel('Date de début').fill('2000-01-01');
-    await advisor.getByLabel('Date de fin').fill('2000-01-02');
-    await button(advisor,'Filtrer').click();
-    await visible(advisor.getByText('Aucun dossier pour cette période.'));
-    await safeScreenshot(advisor,'angular-11-filtre-date');
-    await button(advisor,'Réinitialiser').click();
-    await visible(advisor.getByRole('row').filter({hasText:second}));
-    await decide(advisor,first,'Accepter','Dossier pédagogique validé.');
-    await decide(advisor,second,'Refuser','Durée non adaptée au dossier pédagogique.');
+    await record(advisor,'Indicateurs conseiller et filtre de période',async()=>{
+      await advisor.getByLabel('Date de début').fill('2000-01-01');
+      await advisor.getByLabel('Date de fin').fill('2000-01-02');
+      await button(advisor,'Filtrer').click();
+      await visible(advisor.getByText('Aucun dossier pour cette période.'));
+      await safeScreenshot(advisor,'angular-11-filtre-date');
+      await button(advisor,'Réinitialiser').click();
+      await visible(advisor.getByRole('row').filter({hasText:second}));
+    });
+    await record(advisor,'Décision conseiller : acceptation motivée',()=>decide(advisor,first,'Accepter','Dossier pédagogique validé.'));
+    await record(advisor,'Décision conseiller : refus motivé',()=>decide(advisor,second,'Refuser','Durée non adaptée au dossier pédagogique.'));
     await safeScreenshot(advisor,'angular-12-decisions');
     check('Indicateurs, filtre de date, motifs obligatoires, acceptation et refus en lecture seule');
     // Additional infrastructure views when running the controlled native lab.

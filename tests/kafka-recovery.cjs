@@ -15,6 +15,7 @@ const CHECKOUT = path.resolve(__dirname,'..');
 const HEAD = process.env.EBANK_QA_HEAD;
 const CAPTURE = path.resolve(process.env.EBANK_SCREENSHOTS||path.join(__dirname,'..','ebank-angular','.qa-screenshots','kafka-recovery'));
 const command = process.argv[2] || '--kafka';
+const recordScreen=require('./qa-screen-record.cjs').makeRecorder(CAPTURE,WEB,KC);
 const passwords = {
   amal:process.env.EBANK_AMAL_PASSWORD,
   samir:process.env.EBANK_SAMIR_PASSWORD,
@@ -214,7 +215,7 @@ async function kafkaRecovery(browser){
  stage='stop consumer before decision';dock(['stop','--timeout','20',consumer]);let decision;
  try{
   await advisor.page.reload({waitUntil:'domcontentloaded'});
-  await finishDecision(advisor,record.reference,'Accepter','Dossier fictif de récupération Kafka.');
+  await recordScreen(advisor.page,'Décision réelle pendant arrêt du consommateur',()=>finishDecision(advisor,record.reference,'Accepter','Dossier fictif de récupération Kafka.'));
   await screenshot(advisor.page,'final-01-decision-consumer-stopped');
   decision=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_DECIDED'),'decision durable',120000);
   inspectEvent(decision,record.reference,'CREDIT_DECIDED','ACCEPTED','ANGULAR');
@@ -224,7 +225,7 @@ async function kafkaRecovery(browser){
  stage='consumer recovery';
  await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference&&n.status==='ACCEPTED'),'notification recovered',120000);
  ok(count(record.reference)===1,'Wrong notification count');
- await showNotice(amal,record.reference,'final-02-notification-recovered');
+ await recordScreen(amal.page,'Notification propriétaire récupérée après reprise',()=>showNotice(amal,record.reference,'final-02-notification-recovered'));
  ok((await notices(samir)).every(n=>n.reference!==record.reference),'Cross-owner leak');
  await samir.page.getByRole('button',{name:'Actualiser les notifications',exact:true}).click();
  await until(async()=>!(await samir.page.getByText('Chargement des notifications.',{exact:true}).count()),'second client refreshed');
@@ -237,7 +238,7 @@ async function kafkaRecovery(browser){
  await until(()=>events().filter(e=>e.value.eventId===decision.value.eventId).length===before+1,'replay broker record',90000);
  await until(()=>{const rows=dock(['exec','-e','KAFKA_HEAP_OPTS=-Xms32m -Xmx128m',broker,'/opt/kafka/bin/kafka-consumer-groups.sh','--bootstrap-server','localhost:9092','--describe','--group','ebank-notification-v1']).split(/\r?\n/).filter(l=>l.includes(topic));return rows.length>0&&rows.every(l=>l.trim().split(/\s+/)[5]==='0');},'consumer lag zero',90000);
  ok(count(record.reference)===1&&(await notices(amal)).filter(n=>n.reference===record.reference).length===1,'Duplicate notification');
- await showNotice(amal,record.reference,'final-04-identical-replay-no-duplicate');
+ await recordScreen(amal.page,'Rejeu Kafka : notification unique',()=>showNotice(amal,record.reference,'final-04-identical-replay-no-duplicate'));
  report('Exact replay on broker, group lag zero, one notification in DB/API/UI');
  stage='notification DB/service persistence';
  const fingerprint="SELECT md5(coalesce(string_agg(row_to_json(r)::text,'|' ORDER BY row_to_json(r)::text),'')) FROM credit_notifications r";
@@ -245,7 +246,9 @@ async function kafkaRecovery(browser){
  dock(['restart',scoped('notification-postgres'),consumer]);
  await until(async()=>(await notices(amal)).some(n=>n.reference===record.reference),'notification after restart');
  ok(sql('notification-postgres','ebank_notification',fingerprint)===hash,'Notification fingerprint changed');
- await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference})); await screenshot(amal.page,'final-06-notification-persisted'); report('Notification DB and service restarted, fingerprint unchanged');
+ await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference}));
+ await recordScreen(amal.page,'Notification conservée après redémarrage',()=>showNotice(amal,record.reference,'final-06-notification-persisted'));
+ report('Notification DB and service restarted, fingerprint unchanged');
  if(prepared){
    stage='credit PostgreSQL persistence';
    const query="SELECT md5(coalesce(string_agg(row_to_json(r)::text,'|' ORDER BY row_to_json(r)::text),'')) FROM credit_requests r";
@@ -270,7 +273,7 @@ async function telegramEvents(browser){
  ok(c.value.eventId!==d.value.eventId&&c.value.ownerKey===d.value.ownerKey,'Telegram event identity');
  await until(async()=>(await notices(amal)).some(n=>n.reference===ref&&n.status==='REJECTED'&&n.channel==='TELEGRAM'),'Telegram notification');
  ok(count(ref)===1&&(await notices(samir)).every(n=>n.reference!==ref),'Telegram notification count/isolation');
- await showNotice(amal,ref,'final-05-telegram-notification');
+ await recordScreen(amal.page,'Notification Telegram propriétaire',()=>showNotice(amal,ref,'final-05-telegram-notification'));
  report('Real Telegram creation + decision events, owner-only refusal notification');
 }
 
