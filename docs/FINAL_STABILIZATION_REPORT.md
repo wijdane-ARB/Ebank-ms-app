@@ -1,3 +1,6 @@
+
+> **Actualisation 27/12/2026 19:59 UTC :** la recette Telegram externe et le scénario professeur exact ont réussi après la clôture initiale. Voir [le complément officiel de recette](FINAL_TELEGRAM_LIVE_ADDENDUM.md). Les mentions NON EXÉCUTÉ dans ce rapport décrivent uniquement l'état antérieur à cette nouvelle session.
+
 # E-Bank — rapport de stabilisation finale
 
 **Périmètre : candidat local `feature/spring-ai-banking-agent`, code applicatif figé à `92847ecf`, recette du 27 décembre 2026.** Le déploiement officiel reste distinct (13 services, Angular 4200, Keycloak 28090). Le projet temporaire de recette Spring AI emploie 14 services permanents, ports loopback 14500/28500 et volumes propres. Aucun push, fusion, remplacement officiel ni fournisseur externe. Ce rapport distingue les résultats effectivement exécutés du plan restant : ni une preuve de compilation, ni une simulation, ni un résultat d'une version antérieure ne valent recette Telegram externe ou validation intégrale des images actuelles.

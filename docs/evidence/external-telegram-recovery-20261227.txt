@@ -1,0 +1,5 @@
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Existing external Telegram credit unique in owner API, PostgreSQL, UI and Kafka creation outbox
+PASS QA consumer stopped: actual Telegram adviser decision, updated KPI/client status, durable keyed decision event and zero notifications
+PASS Owner-only Telegram decision notification: exactly one PostgreSQL/API/UI record; Samir isolated
+PASS Exact Telegram decision event replay, consumer lag zero, one owner notification in PostgreSQL/API/UI
