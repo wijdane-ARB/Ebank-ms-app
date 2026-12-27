@@ -1,0 +1,12 @@
+# Only append to the Spring AI QA compose chain through Start-AiTelegramQa.ps1.
+# The standard compose.ai.qa.yml continues to force an empty Telegram token.
+services:
+  credit-service:
+    environment:
+      EBANK_TELEGRAM_BOT_USERNAME: ${EBANK_QA_TELEGRAM_BOT_USERNAME:?Dedicated QA bot username required}
+      EBANK_FRONTEND_ORIGIN: http://localhost:14500
+  telegram-bot:
+    environment:
+      TELEGRAM_BOT_TOKEN: ${EBANK_QA_TELEGRAM_BOT_TOKEN:?Dedicated QA Telegram token required}
+      EBANK_AI_TELEGRAM_ENABLED: "true"
+    networks: !override [mcp-plane, telegram-egress]
