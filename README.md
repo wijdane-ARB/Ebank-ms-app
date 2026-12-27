@@ -1,5 +1,7 @@
 # E-Bank — Plateforme bancaire distribuée
 
+> **Déploiement local officiel actualisé le 27 décembre 2026 :** Spring AI actif sur http://localhost:4200, issuer 28090. 14 services validés, pile QA arrêtée, données et identités officielles préservées. Voir [rapport de migration vérifiée](docs/OFFICIAL_SPRING_AI_MIGRATION.md). Les mentions historiques QA sont les preuves du candidat avant bascule. Aucun push/merge.
+
 **Gestion sécurisée des comptes et des demandes de crédit, depuis le web et Telegram.**
 
 [![CI](https://github.com/wijdane-ARB/Ebank-ms-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wijdane-ARB/Ebank-ms-app/actions/workflows/ci.yml)
