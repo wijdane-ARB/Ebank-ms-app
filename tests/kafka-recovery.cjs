@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {execFileSync,spawnSync} = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {randomUUID} = require('node:crypto');
+const {randomUUID,createHash} = require('node:crypto');
 const {chromium} = require('../ebank-angular/node_modules/playwright-core');
 
 const WEB = (process.env.EBANK_QA_BASE||'http://localhost:4200/').replace(/\/$/,'');
@@ -38,8 +38,9 @@ function exactProjectPort(service,containerPort,hostPort) {
 }
 async function preflight() {
   ok(process.env.EBANK_QA_DEMO==='true','Enable only explicit fictional QA');
-  if(command==='--ai-kafka') {
+  if(command==='--ai-kafka'||command==='--ai-telegram-events') {
     ok(PROJECT==='ebank-spring-ai-qa' && WEB==='http://localhost:14500' && KC==='http://localhost:28500','Exact isolated candidate required');
+    if(command==='--ai-telegram-events')aiTelegramParameters();
   } else ok(/^ebank-academic(?:-[a-z0-9]+)*$/.test(PROJECT||''),'A dedicated academic project name is required');
   for(const url of [WEB,KC]) { const u=new URL(url);ok(u.protocol==='http:'&&u.hostname==='localhost'&&u.pathname==='/','Expected loopback origin'); }
   ok(process.env.EBANK_QA_BASE===WEB+'/' && process.env.EBANK_QA_PROJECT===PROJECT,'Incorrect explicit QA target');
@@ -260,6 +261,92 @@ async function kafkaRecovery(browser){
  }
 
 }
+// Only after the owner has actually confirmed the matching request in the external QA bot.
+// Never creates a credit, submits Telegram content, or assumes a message was delivered.
+function aiTelegramParameters(){
+  ok(process.env.EBANK_QA_TELEGRAM_CONFIRMED==='true','Require explicit operator confirmation of actual Telegram request');
+  ok(process.argv.length===6,'Usage: --ai-telegram-events <amount> <months> <ACCEPTED|REJECTED>');
+  const [amount,months,status]=process.argv.slice(3);
+  ok((amount==='2678.53'&&months==='30'&&status==='ACCEPTED')||
+     (amount==='3791.62'&&months==='6'&&status==='REJECTED'),'Only approved fictional Telegram test combinations');
+  return {amount,months:Number(months),status};
+}
+function exactOwner(session){
+  const claims=JSON.parse(Buffer.from(session.token.split('.')[1],'base64url').toString('utf8'));
+  ok(claims.iss===ISSUER&&claims.preferred_username==='amal'&&typeof claims.sub==='string'&&claims.sub.length>0,'Expected verified Amal QA identity');
+  return createHash('sha256').update(claims.iss+'\0'+claims.sub,'utf8').digest('hex');
+}
+async function aiTelegramEvents(browser){
+  stage='existing externally confirmed Telegram request';
+  const expected=aiTelegramParameters();
+  const amal=await login(browser,'amal'),samir=await login(browser,'samir');
+  const owner=exactOwner(amal);
+  const history=await api(amal,'GET','/api/credits/page?page=0&size=100');
+  status(history,200,'Owner history');
+  ok(Array.isArray(history.payload?.items)&&history.payload.totalElements===history.payload.items.length,
+     'Full owner history required for exact uniqueness check');
+  const found=history.payload.items.filter(x=>x.channel==='TELEGRAM'&&Number(x.amount)===Number(expected.amount)&&x.durationMonths===expected.months);
+  ok(found.length===1,'Expected exactly one existing matching real Telegram request; do not create or repeat one here');
+  const credit=found[0],ref=credit.reference;
+  ok(/^CR-[0-9A-F-]{36}$/.test(ref),'Invalid reference');
+  ok(['PENDING',expected.status].includes(credit.status),'Existing decision conflicts with selected scenario; never change final decisions');
+  const exactDb=" WHERE owner_key='"+owner+"' AND channel='TELEGRAM' AND amount="+expected.amount+" AND duration_months="+expected.months;
+  ok(sql('postgres','ebank_credit','SELECT count(*) FROM credit_requests'+exactDb)==='1','Matching database request must be unique');
+  ok(sql('postgres','ebank_credit','SELECT count(*) FROM credit_requests'+exactDb+" AND reference='"+ref+"'")==='1','Reference does not match owner-scoped database record');
+  const other=await api(samir,'GET','/api/credits/page?page=0&size=100');status(other,200,'Other owner history');
+  ok(other.payload.items.every(x=>x.reference!==ref),'Cross-owner history leak');
+  status(await api(samir,'GET','/api/credits/'+ref),404,'Other owner cannot read exact reference');
+  await recordScreen(amal.page,'Demande Telegram existante dans l’historique du client',async()=>{
+     await link(amal.page,'Mes crédits').click();
+     await show(heading(amal.page,'Historique de mes demandes'));
+     const row=amal.page.getByRole('row').filter({hasText:ref});await show(row);ok(await row.count()===1,'Duplicate owner UI credit');
+  });
+  // A valid externally created credit must have a creation event before we decide it.
+  const created=await until(()=>events().find(e=>e.value.reference===ref&&e.value.eventType==='CREDIT_CREATED'),'existing Telegram creation event',120000);
+  inspectEvent(created,ref,'CREDIT_CREATED','PENDING','TELEGRAM');
+  ok(created.value.ownerKey===owner,'Creation event owner mismatch');
+  await until(()=>sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+ref+"' AND event_type='CREDIT_CREATED' AND event_id='"+created.value.eventId+"' AND owner_key='"+owner+"' AND channel='TELEGRAM' AND status='PENDING' AND published_at IS NOT NULL")==='1','creation outbox publication',90000);
+  report('Existing external Telegram credit unique in owner API, PostgreSQL, UI and Kafka creation outbox');
+
+  stage='real advisor decision for existing Telegram request';
+  if(credit.status==='PENDING'){
+    const advisor=await login(browser,'conseiller');
+    const action=expected.status==='ACCEPTED'?'Accepter':'Refuser';
+    const reason=expected.status==='ACCEPTED'?'Dossier fictif Telegram QA accepté.':'Dossier fictif Telegram QA refusé.';
+    await recordScreen(advisor.page,'Décision conseiller sur demande Telegram existante',()=>finishDecision(advisor,ref,action,reason));
+    report('Real advisor UI recorded final decision on existing fictional Telegram credit');
+  }else report('Requested final decision already exists; no second write was made');
+  const final=await api(amal,'GET','/api/credits/'+ref);status(final,200,'Owner final credit');
+  ok(final.payload.reference===ref&&final.payload.status===expected.status&&final.payload.channel==='TELEGRAM'&&
+      Number(final.payload.amount)===Number(expected.amount)&&final.payload.durationMonths===expected.months,'Final credit changed identity or values');
+  ok(typeof final.payload.decisionReason==='string'&&final.payload.decisionReason.trim().length>0,'Final reason missing');
+  ok(sql('postgres','ebank_credit','SELECT count(*) FROM credit_requests'+exactDb+" AND reference='"+ref+"' AND status='"+expected.status+"'")==='1','Final database credit mismatch');
+
+  stage='Telegram creation and decision event identities';
+  const rows=await until(()=>{const a=events().filter(e=>e.value.reference===ref);return a.some(e=>e.value.eventType==='CREDIT_CREATED')&&a.some(e=>e.value.eventType==='CREDIT_DECIDED')&&a;},'Telegram creation and decision events',120000);
+  const creations=rows.filter(e=>e.value.eventType==='CREDIT_CREATED'),decisions=rows.filter(e=>e.value.eventType==='CREDIT_DECIDED');
+  ok(creations.length>0&&decisions.length>0&&rows.length===creations.length+decisions.length,'Unexpected event type for credit');
+  const c=creations[0],d=decisions[0];
+  for(const e of creations){inspectEvent(e,ref,'CREDIT_CREATED','PENDING','TELEGRAM');ok(e.value.eventId===c.value.eventId&&e.raw===c.raw&&e.value.ownerKey===owner,'Conflicting creation replay or owner');}
+  for(const e of decisions){inspectEvent(e,ref,'CREDIT_DECIDED',expected.status,'TELEGRAM');ok(e.value.eventId===d.value.eventId&&e.raw===d.raw&&e.value.ownerKey===owner,'Conflicting decision replay or owner');}
+  ok(c.value.eventId!==d.value.eventId&&c.value.eventId===created.value.eventId,'Creation and decision must have distinct stable event IDs');
+  await until(()=>sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+ref+"' AND owner_key='"+owner+"' AND channel='TELEGRAM' AND published_at IS NOT NULL")==='2','two owner outbox publications',90000);
+  ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+ref+"' AND event_type='CREDIT_DECIDED' AND event_id='"+d.value.eventId+"' AND owner_key='"+owner+"' AND channel='TELEGRAM' AND status='"+expected.status+"' AND published_at IS NOT NULL")==='1','Decision outbox record mismatch');
+  report('Telegram Kafka creation/decision have distinct stable event IDs and exact owner, key, channel and status');
+
+  stage='owner-only Telegram decision notification';
+  await until(async()=>(await notices(amal)).some(n=>n.reference===ref&&n.status===expected.status&&n.channel==='TELEGRAM'),'Telegram owner notification',120000);
+  const mine=(await notices(amal)).filter(n=>n.reference===ref);
+  ok(mine.length===1&&mine[0].status===expected.status&&mine[0].channel==='TELEGRAM','Invalid/duplicate owner API notification');
+  ok(count(ref)===1&&sql('notification-postgres','ebank_notification',"SELECT count(*) FROM credit_notifications WHERE reference='"+ref+"' AND owner_key='"+owner+"' AND event_id='"+d.value.eventId+"' AND channel='TELEGRAM' AND status='"+expected.status+"'")==='1','Notification database identity/count mismatch');
+  ok((await notices(samir)).every(n=>n.reference!==ref),'Cross-owner notification API leak');
+  await link(amal.page,'Mes comptes').click();await show(heading(amal.page,'Mes comptes'));
+  await recordScreen(amal.page,'Notification Telegram réelle, propriétaire uniquement',()=>showNotice(amal,ref,'ai-telegram-owner-notification'));
+  await samir.page.getByRole('button',{name:'Actualiser les notifications',exact:true}).click();
+  await until(async()=>!(await samir.page.getByText('Chargement des notifications.',{exact:true}).count()),'Other customer notifications ready');
+  ok(await samir.page.locator('.notification-row').filter({hasText:ref}).count()===0,'Cross-owner notification UI leak');
+  report('Owner-only Telegram decision notification: exactly one PostgreSQL/API/UI record; Samir isolated');
+}
 async function telegramEvents(browser){
  stage='real Telegram event and notification';
  const amal=await login(browser,'amal'),samir=await login(browser,'samir');
@@ -281,10 +368,11 @@ async function telegramEvents(browser){
 
 async function main(){
  await preflight();
- ok(['--kafka','--ai-kafka','--telegram-events'].includes(command),'Unsupported QA mode');
+ ok(['--kafka','--ai-kafka','--telegram-events','--ai-telegram-events'].includes(command),'Unsupported QA mode');
  const browser=await chromium.launch({executablePath:process.env.EBANK_CHROMIUM||undefined,headless:true,chromiumSandbox:false});
  try{
    if(command==='--kafka'||command==='--ai-kafka')await kafkaRecovery(browser);
+   else if(command==='--ai-telegram-events')await aiTelegramEvents(browser);
    else await telegramEvents(browser);
  }finally{await browser.close();}
 }
