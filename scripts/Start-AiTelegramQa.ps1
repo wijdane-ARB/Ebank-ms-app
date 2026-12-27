@@ -1,4 +1,4 @@
-param(
+﻿param(
     [ValidateSet('Validate','Enable','Restore')][string]$Action = 'Validate',
     [string]$EnvFile = 'D:\E-Bank-Spring-AI-QA-20261227\.env.ai-qa',
     [string]$TokenFile = 'D:\E-Bank-Spring-AI-QA-20261227\telegram-qa-token.txt',
@@ -148,21 +148,21 @@ function Assert-NoDuplicatePoller([string]$AllowedQaId,[bool]$ExpectLiveQa) {
     # credential from an existing container. No token IDs are printed.
     $ids = @(docker ps -q 2>$null | Where-Object { $_ })
     if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate running containers safely.' }
-    $matches = 0
+    $pollerCount = 0
     $template = '{{range .Config.Env}}{{if eq (index (split . "=") 0) "TELEGRAM_BOT_TOKEN"}}{{index (split (index (split . "=") 1) ":") 0}}{{end}}{{end}}'
     foreach ($id in $ids) {
         if ($id -notmatch '^[a-f0-9]{12,64}$') { throw 'Unexpected running container ID.' }
         $prefix = docker inspect --format $template $id 2>$null
         if ($LASTEXITCODE -ne 0) { throw 'Unable to verify running poller identity safely.' }
         if ($prefix -ceq $script:tokenId) {
-            $matches++
+            $pollerCount++
             # IDs from docker ps and docker ps -aq both use the short ID form.
             if (-not $ExpectLiveQa -or $id -cne $AllowedQaId) {
                 throw 'Dedicated token already assigned to another running container; activation refused.'
             }
         }
     }
-    if ($ExpectLiveQa -and $matches -ne 1) { throw 'Expected exactly one dedicated QA token holder.' }
+    if ($ExpectLiveQa -and $pollerCount -ne 1) { throw 'Expected exactly one dedicated QA token holder.' }
 }
 
 function Assert-TelegramIdentity {
@@ -197,7 +197,7 @@ function Stop-QaBot {
 function Recreate-QaService([string[]]$Arguments,[string]$Service) {
     # Exactly one scoped service; never up/down a whole stack, never rebuild.
     docker compose @Arguments up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 180 $Service *> $null
-    if ($LASTEXITCODE -ne 0) { throw 'Scoped QA restart failed; diagnostics intentionally not printed.' }
+    if ($LASTEXITCODE -ne 0) { Write-Host ('QA service recreate failed: '+$Service+'; exit='+$LASTEXITCODE); throw 'Scoped QA restart failed; diagnostics intentionally not printed.' }
 }
 
 function Restore-Baseline([string[]]$Base,$Baseline) {
@@ -280,16 +280,30 @@ try {
     # Recreate only the QA credit and bot services so linking points to the
     # dedicated bot, never to the official Telegram bot.
     $changed = $true
+    Write-Host 'QA activation stage: stop existing blank-token bot'
     Stop-QaBot
+    Write-Host 'QA activation stage: recreate scoped credit service'
     Recreate-QaService $liveArgs 'credit-service'
+    Write-Host 'QA activation stage: recreate scoped Telegram bot'
     Recreate-QaService $liveArgs 'telegram-bot'
+    Write-Host 'QA activation stage: verify running scoped services'
     $running = Test-QAAppRunning
+    Write-Host 'QA activation stage: verify token, network, username and origin (values never printed)'
+    $checks = [ordered]@{
+        tokenMatches = ((Read-QaContainerEnv $running.Bot 'TELEGRAM_BOT_TOKEN') -ceq $token)
+        networksMatch = ((Read-QaContainerNetworks $running.Bot) -eq (($qa+'_mcp-plane')+','+($qa+'_telegram-egress')))
+        usernameMatches = ((Read-QaContainerEnv $running.Credit 'EBANK_TELEGRAM_BOT_USERNAME') -ceq $expectedBot)
+        originMatches = ((Read-QaContainerEnv $running.Credit 'EBANK_FRONTEND_ORIGIN') -eq 'http://localhost:14500')
+    }
+    foreach($key in $checks.Keys){Write-Host ('QA activation check: '+$key+'='+$checks[$key])}
+
     if ((Read-QaContainerEnv $running.Bot 'TELEGRAM_BOT_TOKEN') -cne $token -or
         (Read-QaContainerNetworks $running.Bot) -ne (($qa+'_mcp-plane')+','+($qa+'_telegram-egress')) -or
         (Read-QaContainerEnv $running.Credit 'EBANK_TELEGRAM_BOT_USERNAME') -cne $expectedBot -or
         (Read-QaContainerEnv $running.Credit 'EBANK_FRONTEND_ORIGIN') -ne 'http://localhost:14500') {
         throw 'Live dedicated QA bot container verification failed.'
     }
+    Write-Host 'QA activation stage: verify unique polling container'
     Assert-NoDuplicatePoller $running.Bot $true
     # No extra getUpdates here. Only the one verified QA bot polls.
     $changed = $false
