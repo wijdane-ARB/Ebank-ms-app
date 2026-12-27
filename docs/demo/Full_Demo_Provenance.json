@@ -1,0 +1,154 @@
+{
+  "note": "Live official dark mode. New three requests recorded exactly once; user confirmed AI Telegram, advisor accepted, Angular refused, actual notification delivery and status verified. Five authenticated accounts and four actual Spring AI role responses. No credentials; Keycloak mandatory screen captured empty. All credit requests and decisions are local academic demo data. No outage injected in official stack.",
+  "segments": [
+    {
+      "source": "actual live browser capture",
+      "label": "Accueil et connexion E-Bank",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\01",
+      "seconds": 5.6
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Amal : comptes courants et épargne, solde et activité",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\02",
+      "seconds": 5.6
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Amal : association Telegram existante, deux canaux",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\03",
+      "seconds": 7.226000000000001
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Amal : dépôt réel Angular 7 250 MAD sur 12 mois",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\04",
+      "seconds": 9.290000000000001
+    },
+    {
+      "source": "telegram-classic-raw.mp4",
+      "start": 5,
+      "end": 43,
+      "label": "New classic Telegram request 8 550 /18 confirmed"
+    },
+    {
+      "source": "telegram-ai-raw.mp4",
+      "start": 10,
+      "end": 26,
+      "label": "New AI Telegram request 11 500 /24 sent"
+    },
+    {
+      "source": "telegram-ai-raw.mp4",
+      "start": 60,
+      "end": 70,
+      "label": "AI recap, no request yet"
+    },
+    {
+      "source": "telegram-status-clean.mp4",
+      "start": 0,
+      "end": 3.5,
+      "label": "New AI request confirmed by user; original receipt, exact reference"
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Nour : indicateurs, demandes et canaux",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\12",
+      "seconds": 5.76
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Nour : refus motivé Angular 7 250 MAD",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\13",
+      "seconds": 6.212
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Nour : acceptation motivée Telegram IA 11 500 MAD",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\14",
+      "seconds": 10.674
+    },
+    {
+      "source": "telegram-status-clean.mp4",
+      "start": 4,
+      "end": 16,
+      "label": "Actual Telegram status: accepted 11 500 MAD"
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Amal : notifications des deux décisions reçues via Kafka",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\15",
+      "seconds": 8.48
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Amal : trois crédits et historique multicanal",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\16",
+      "seconds": 12.680000000000001
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Samir : comptes bancaires et notifications individuelles",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\10",
+      "seconds": 7.734
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Samir : historique isolé",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\11",
+      "seconds": 7.428000000000001
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Lina : portefeuille, filtre et répertoire des clients",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\05",
+      "seconds": 7.868
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Lina : inscription numérique sécurisée",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\07",
+      "seconds": 14.783
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Lina : création du compte épargne de Yasmine",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\08",
+      "seconds": 13.878000000000002
+    },
+    {
+      "source": "keycloak-first-login-empty.png",
+      "label": "Keycloak requires first password change; actual empty screen"
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "Yasmine : première connexion, compte épargne et espace personnel",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\capture\\09",
+      "seconds": 5.6
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "amal : assistant IA et réponse autorisée",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\assistant\\capture\\02",
+      "seconds": 6.851000000000001
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "samir : assistant IA et réponse autorisée",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\assistant\\capture\\03",
+      "seconds": 9.329
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "conseiller : assistant IA et réponse autorisée",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\assistant\\capture\\04",
+      "seconds": 11.827
+    },
+    {
+      "source": "actual live browser capture",
+      "label": "gestionnaire : assistant IA et réponse autorisée",
+      "directory": "D:\\Ebank_Official_Demo_20261227\\full-dark-final\\assistant\\capture\\05",
+      "seconds": 10.757
+    }
+  ],
+  "sha256": "8864e6aeacc400e8d99a5be67393208d2abc212a0cfc3eeb88ce6f2ed2e5825d"
+}

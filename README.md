@@ -12,15 +12,13 @@
 ![Keycloak](https://img.shields.io/badge/Keycloak-26.8.2-4D4D4D)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
 
-Projet académique réalisé individuellement par **Wijdane AARROUB** — Master Systèmes Distribués et Intelligence Artificielle, ENSET Mohammedia, sous l’encadrement du Pr. Mohamed Youssfi.
+Projet académique présenté par **Wijdane AARROUB** — Master Systèmes Distribués et Intelligence Artificielle, ENSET Mohammedia, sous l’encadrement du Pr. Mohamed Youssfi.
 
-> **Version académique consolidée • 26 décembre 2026.** Application locale à 13 services, trois espaces sécurisés et deux canaux de dépôt. La révision gestionnaire est intégrée à `main` ([PR #3](https://github.com/wijdane-ARB/Ebank-ms-app/pull/3)). Données et identités fictives uniquement.
+> **Version académique officielle, 27 décembre 2026.** 14 services permanents, trois espaces sécurisés, onboarding numérique et un bot Telegram unifié classique/IA. Les anciennes captures sont conservées à titre historique ; les captures ci-dessous proviennent de la version officielle après migration. Données de démonstration.
 
-![Portail E-Bank](screenshots/academic-final-47d9ea8/angular-01-accueil.png)
+![Portail E-Bank — mode sombre](screenshots/official-full-dark-20261227/connexion.jpg)
 
-> **Candidat activation numérique sécurisée (branche locale `feature/secure-customer-onboarding`, non publiée).** La recette isolée des 13 services a validé l'inscription et l'activation Keycloak, le changement obligatoire du premier mot de passe, la propriété des comptes, le crédit, Kafka, l'association Telegram/MCP locale et la récupération après panne. L'application officielle sur `localhost:4200` et son issuer `localhost:28090` ne sont pas remplacés. Voir [protocole et démarrage QA](docs/SECURE_CUSTOMER_ONBOARDING.md) et [rapport de recette](docs/SECURE_ONBOARDING_VERIFICATION.md).
-
-![Inscription complète depuis le gestionnaire (recette fictive)](screenshots/secure-onboarding-qa-20261226/02a-onboarding-form.png)
+L'activation numérique sécurisée est déployée. Voir [architecture onboarding](docs/SECURE_CUSTOMER_ONBOARDING.md) et [recette](docs/SECURE_ONBOARDING_VERIFICATION.md).
 
 ## Extension E-Bank Assistant (Spring AI)
 
@@ -31,7 +29,7 @@ Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring
 - [Collection Postman sans secrets](docs/Ebank_AI_QA.postman_collection.json)
 - [Rapport de vérification](docs/SPRING_AI_VERIFICATION.md) — résultats exécutés et limites, distincts du protocole.
 
-**L'application officielle 4200/28090 et ses 13 services demeurent préservés.** Le candidat 14 services est isolé sous 14500/28500, pas de remplacement avant accord et validation. Aucun Discord, aucune clé payante ni donnée bancaire réelle.
+**Application officielle :** 4200/28090, 14 services ; candidat QA arrêté après migration validée. Ollama local uniquement, aucun Discord, aucune clé payante ni donnée bancaire réelle.
 
 **Version de stabilisation locale, 27 décembre : 186 tests réussis** (Java Agent 44, autres Java 52, Angular 48, Telegram Python 26, MCP Python 16). Code applicatif figé `92847ecf`, construit depuis checkout propre et archive source ; image Agent source `sha256:e6c4c559c7d9d9ddb158dd4a0fc4bfd75911d555d04a1910f77ee677d758e61e`, image archive `sha256:dd89c1603b9e1af343e6c4316b98dfc74f58fa4c0d7bcc4c888a1a5008c8caac`, JAR SHA-256 identique `bb67d81164d1f240ee4986a58985d33a6ab5529600d9edd33a7e6b6d8d651a59`. Les tests et l'identité des images antérieures (164 tests) sont conservés dans le rapport historique, sans confusion de versions.
 
@@ -39,15 +37,15 @@ Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring
 - **Web et résilience bancaire :** trois rôles navigateur, comptes/historique/statut/notifications, confirmation distincte, annulation/rejeu, deux crédits classiques, décisions et indicateurs conseiller, onboarding et persistance H2 PASS. Crédit ANGULAR confirmé par IA avec broker arrêté/outbox durable, consommateur arrêté/décision, reprise, rejeu exact et persistance des deux PostgreSQL PASS ; transitoires 503/500 consignés, pas de soumission ni rejeu supplémentaire.
 - **Pannes finales :** suite All EXIT 0 après correction de readiness de test ; MCP `UNAVAILABLE` 28,103 s, Ollama `OFFLINE` 2,872 s, banque ordinaire disponible. Commandes classiques internes sous fournisseur inaccessible : statut/annulation, ancien callback sans écriture, consentement explicite et rejeu unique avec vraie création outbox TELEGRAM. Transport Telegram externe non exercé ; dépendances QA rétablies. Ollama partagé jamais arrêté.
 - **Latence CPU :** solde réel navigateur à froid 90,825 s, autres lectures 22–61 s, conseiller 58,818 s, gestionnaire 49,485 s. Le modèle reste CPU local, contexte 4096 et résidence 15 min ; résultats variables, pas de SLA.
-- **Telegram :** un seul bot bancaire, commandes classiques et chat IA. Association QA existante conservée. Le scénario exact du professeur (même client Angular/Telegram, décision d'un crédit TELEGRAM pendant arrêt consommateur, reprise/rejeu unique) reste bloqué sur la confirmation externe utilisateur ; le harness est prêt, pas exécuté. Retest final contextuel des notifications PASS (session fraîche 27,026 s, statut 42,755 s, notifications après référence 8,078 s, résultats persistés exacts). QA arrêtée à 18:33:37 UTC : 20 conteneurs restaurés, six volumes QA conservés, 13 services officiels, HTTP 200 sur 4200, associations QA existantes et empreintes des données officielles inchangées. Aucun chat réseau externe final reçu.
+- **Telegram :** un seul bot bancaire, avec commandes classiques et chat IA. Dépôts externes, décisions pendant arrêt consommateur, reprise/rejeu unique et annulation validés en QA ; après migration, deux nouvelles demandes via le bot officiel ont été enregistrées et vérifiées dans le portail, avec suivi réel de la demande IA acceptée. Voir les preuves de démonstration ci-dessous.
 - [Rapport de stabilisation actuel](docs/FINAL_STABILIZATION_REPORT.md) ; [recette précédente identifiée (historique)](docs/SPRING_AI_VERIFICATION.md) ; [séquence manuelle Telegram](docs/TELEGRAM_AI_LIVE_QA.md).
 
-Le dépôt/configuration/README/architecture et les démonstrations du PDF sont distingués de la vidéo réelle silencieuse et du ZIP additionnels demandés. Spring AI est également cité dans les supports de septembre ; il est inclus dans la recette convenue. Aucun URL cloud public ni migration officielle.
+Le dépôt/configuration/README/architecture et les démonstrations du PDF sont distingués de la vidéo réelle silencieuse et du ZIP additionnels demandés. Spring AI est également cité dans les supports de septembre ; il est inclus dans la recette convenue. Aucune URL cloud publique ; migration locale officielle achevée.
 
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
-- [Aperçu de l'application](#aperçu-de-lapplication)
+- [Démonstration intégrale](#démonstration-intégrale--mode-sombre-et-cinq-sessions-authentifiées)
 - [Architecture](#architecture)
 - [Démarrage rapide](#démarrage-rapide)
 - [Parcours de démonstration](#parcours-de-démonstration)
@@ -63,7 +61,7 @@ Le dépôt/configuration/README/architecture et les démonstrations du PDF sont 
 | --- | --- | --- |
 | Client | `CLIENT` | Consulter ses comptes, déposer une demande, suivre les décisions, associer Telegram et consulter ses notifications personnelles. |
 | Conseiller | `CONSEILLER` | Examiner les dossiers, accepter ou refuser avec motif, filtrer par période, consulter les statistiques et le délai moyen de traitement. |
-| Gestionnaire | `ADMIN` | Consulter le portefeuille, rechercher et trier les clients, créer des fiches et des comptes. Candidat onboarding : inscription complète, activation numérique d'une fiche existante et états de provisionnement. |
+| Gestionnaire | `ADMIN` | Consulter le portefeuille, rechercher et trier les clients, créer des fiches et des comptes. Inscription complète, activation numérique d'une fiche existante et états de provisionnement. |
 
 - **Dépôt multicanal** — formulaire Angular ou conversation Telegram via un véritable serveur MCP.
 - **Confirmation explicite** — récapitulatif avant enregistrement, référence unique, état initial `PENDING`. L'annulation avant confirmation ne crée aucun crédit.
@@ -71,27 +69,68 @@ Le dépôt/configuration/README/architecture et les démonstrations du PDF sont 
 - **Persistance et isolation** — données conservées après redémarrage, propriétaire vérifié côté serveur.
 - **Interface responsive** — navigation par rôle, thèmes clair et sombre, tableaux et formulaires en français.
 
-## Aperçu de l'application
+## Démonstration intégrale — mode sombre et cinq sessions authentifiées
 
-### Espace client
+**[▶ Vidéo finale : démonstration en conditions réelles, sans voix ni sous-titres](docs/demo/Ebank_Complete_Live_Dark_Demo.mp4)**
 
-![Tableau de bord et notifications du client](screenshots/academic-final-47d9ea8/angular-03-espace-client.png)
+Démonstration du 27 décembre, sur le portail officiel local : **4 min 11 s, 25 séquences réelles**, sans voix ni sous-titres. Les temps d’attente ont été raccourcis au montage. Cinq personnes connectées (nom visible en haut à droite) : **Amal, Samir, Nour, Lina et Yasmine**. Yasmine est une nouvelle cliente de démonstration inscrite par Lina ; accès numérique activé, compte épargne de 250,50 MAD créé et changement initial du mot de passe imposé. Les quatre assistants Spring AI ont répondu avec les droits et données de leur rôle.
 
-### Espace conseiller
+| Canal | Montant | Durée | État vérifié |
+|---|---:|---:|---|
+| Angular | 7 250 MAD | 12 mois | Refusée avec motif par Nour |
+| Telegram classique | 8 550 MAD | 18 mois | En attente, enregistrée une seule fois |
+| Telegram IA | 11 500 MAD | 24 mois | Confirmée par l'utilisatrice, acceptée par Nour, statut Telegram vérifié |
 
-![Demandes de crédit et indicateurs](screenshots/academic-final-47d9ea8/angular-12-decisions.png)
+Une seule demande par montant/canal ; deux notifications de décision reçues par Amal ; refus d'accès croisé pour Samir. Les anciens crédits et clients n'ont pas été écrasés. Les tests de récupération Kafka et de persistance après redémarrage antérieurs restent documentés dans le rapport de vérification ; aucune panne n'a été provoquée sur la pile officielle pendant ce tournage. [Provenance des séquences](docs/demo/Full_Demo_Provenance.json).
 
-### Espace gestionnaire
+| Amal : comptes et crédit | Samir : espace personnel |
+|---|---|
+| ![Amal](screenshots/official-full-dark-20261227/amal-comptes.jpg) | ![Samir](screenshots/official-full-dark-20261227/samir-comptes.jpg) |
 
-![Administration : portefeuille et répertoire clients](screenshots/official-20261226/official-gestionnaire.png)
+| Lina : onboarding | Yasmine : accès sécurisé et compte |
+|---|---|
+| ![Lina](screenshots/official-full-dark-20261227/lina-inscription.jpg) | ![Yasmine](screenshots/official-full-dark-20261227/yasmine-premiere-session.jpg) |
 
-### Telegram et notifications
+| Changement obligatoire du mot de passe | Création du compte |
+|---|---|
+| ![Keycloak](screenshots/official-full-dark-20261227/keycloak-premier-mot-de-passe.png) | ![Compte](screenshots/official-full-dark-20261227/lina-compte-cree.jpg) |
 
-| Association Telegram | Notification de décision |
-| --- | --- |
-| ![Association sécurisée](screenshots/academic-final-47d9ea8/major-telegram-associated.png) | ![Notification liée à un crédit Telegram](screenshots/academic-final-47d9ea8/final-05-telegram-notification.png) |
+| Nour : refus motivé | Nour : acceptation |
+|---|---|
+| ![Refus](screenshots/official-full-dark-20261227/nour-refus.jpg) | ![Acceptation](screenshots/official-full-dark-20261227/nour-acceptation.jpg) |
 
-Captures réelles, données fictives. Les captures Client/Conseiller/Telegram datent de la validation du 25 décembre ; le gestionnaire illustre la consolidation du 26 décembre. [Galerie des preuves](screenshots/README.md).
+| Historique et canaux | Notifications Kafka |
+|---|---|
+| ![Historique](screenshots/official-full-dark-20261227/amal-historique.jpg) | ![Notifications](screenshots/official-full-dark-20261227/amal-notifications.jpg) |
+
+| Telegram classique | Telegram IA | Statut réel accepté |
+|---|---|---|
+| ![Classique](screenshots/official-full-dark-20261227/telegram-classique.jpg) | ![Préparation IA](screenshots/official-full-dark-20261227/telegram-ia-recap.jpg) | ![Suivi](screenshots/official-full-dark-20261227/telegram-statut-accepte.jpg) |
+
+| Assistant client Amal | Assistant client Samir |
+|---|---|
+| ![Amal IA](screenshots/official-full-dark-20261227/amal-assistant.jpg) | ![Samir IA](screenshots/official-full-dark-20261227/samir-assistant.jpg) |
+
+| Assistant conseiller | Assistant gestionnaire |
+|---|---|
+| ![Nour IA](screenshots/official-full-dark-20261227/nour-assistant.jpg) | ![Lina IA](screenshots/official-full-dark-20261227/lina-assistant.jpg) |
+
+
+### Galerie complémentaire du parcours en direct
+
+| Connexion | Association Telegram |
+|---|---|
+| ![Connexion](screenshots/official-full-dark-20261227/connexion.jpg) | ![Association](screenshots/official-full-dark-20261227/association-telegram.jpg) |
+
+| Dépôt Angular | Indicateurs conseiller |
+|---|---|
+| ![Crédit Angular](screenshots/official-full-dark-20261227/angular-depot.jpg) | ![Indicateurs](screenshots/official-full-dark-20261227/nour-indicateurs.jpg) |
+
+| Historique personnel de Samir |
+|---|
+| ![Historique de Samir](screenshots/official-full-dark-20261227/samir-historique.jpg) |
+
+Les preuves historiques, y compris les premières versions de l'interface, sont classées dans la [galerie complète](screenshots/README.md). Elles ne remplacent pas les captures de la version officielle.
 
 ## Architecture
 
@@ -105,7 +144,9 @@ flowchart LR
     A["Ebank-Service"]
     CR["Credit-Service"]
     MCP["MCP Server"]
-    BOT["Telegram Bot"]
+    BOT["Telegram Bot unifié"]
+    AI["Spring AI Agent"]
+    OLL["Ollama local · Qwen2.5:7b"]
     T["Telegram"]
     H1[("H2 Clients")]
     H2[("H2 Comptes")]
@@ -121,14 +162,18 @@ flowchart LR
     GW --> A
     GW --> CR
     GW --> N
+    GW --> AI
     C --> H1
-    C -.->|Admin API limitée au groupe CLIENT - candidat| KC
+    C -.->|Admin API limitée au groupe CLIENT| KC
     A --> H2
     A -->|Identité vérifiée| C
     CR -->|Identité vérifiée| C
     T <--> BOT
     BOT -->|Association| CR
-    BOT -->|Streamable HTTP| MCP
+    BOT -->|Commandes classiques /mcp| MCP
+    BOT -->|Conversation naturelle| AI
+    AI -->|Outils privés /ai-mcp| MCP
+    AI --> OLL
     MCP -->|Outils authentifiés| CR
     CR --> P
     CR -->|Publication après commit| K
@@ -136,7 +181,7 @@ flowchart LR
     N --> NP
 ```
 
-Le service Crédit centralise les validations métier pour les deux canaux. Dans le candidat Spring AI, le Gateway et le bot existant appellent le même agent, qui utilise la route privée `/ai-mcp` du même MCP. Les commandes classiques conservent `/mcp` et restent utilisables même si l’agent est indisponible. Le diagramme détaillé de cette extension est dans [l’audit d’architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md). La décision du conseiller est définitive et conserve sa justification.
+Le service Crédit centralise les validations métier pour les deux canaux. Dans la version officielle Spring AI, le Gateway et le bot existant appellent le même agent, qui utilise la route privée `/ai-mcp` du même MCP. Les commandes classiques conservent `/mcp` et restent utilisables même si l’agent est indisponible. Le diagramme détaillé de cette extension est dans [l’audit d’architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md). La décision du conseiller est définitive et conserve sa justification.
 
 ### Stack technique
 
@@ -149,6 +194,7 @@ Le service Crédit centralise les validations métier pour les deux canaux. Dans
 | Données | H2 persistante pour clients/comptes, PostgreSQL 17.9 pour crédits/notifications, Flyway |
 | Événements | Apache Kafka en mode KRaft, pattern Transactional Outbox, consommation idempotente |
 | Chatbot | Python 3.12, Telegram Bot API, SDK MCP officiel |
+| Assistant IA | Spring AI, MCP Streamable HTTP, Ollama local, Qwen2.5:7b |
 
 ### Organisation du dépôt
 
@@ -161,6 +207,7 @@ Ebank-ms-app/
 ├── dicovery-sevice/         # Eureka (nom historique)
 ├── gateway-service/         # Point d'entrée API
 ├── ebank-angular/           # Portail Angular et tests frontend
+├── ai-agent-service/        # Assistant IA local et confirmation
 ├── mcp-server/              # Outils MCP authentifiés
 ├── telegram-bot/            # Conversations Telegram
 ├── keycloak/                # Configuration du realm
@@ -173,14 +220,17 @@ Ebank-ms-app/
 
 ## Démarrage rapide
 
+> **Installation officielle existante :** utiliser le lanceur canonique déjà configuré et les volumes préservés, conformément au [rapport de migration](docs/OFFICIAL_SPRING_AI_MIGRATION.md). Les commandes ci-dessous ne sont pas une procédure de migration.
+
 Ces instructions concernent une **nouvelle installation de démonstration** avec des volumes neufs. Ne pas les exécuter sur une installation existante pour remplacer son issuer, ses secrets ou ses volumes. Pour la migration vers 4200, consulter le [rapport de consolidation](docs/DEPLOYMENT_CONSOLIDATION.md).
 
 ### 1. Prérequis
 
 - Git et Docker Desktop en mode conteneurs Linux.
 - Docker Compose 2.24.4 ou supérieur.
-- Ressources suffisantes pour 13 services et leur construction (à titre indicatif, le profil QA prévoit environ 7,6 Gio de plafonds mémoire pour ses services, hors Docker/WSL et compilation).
+- Ressources suffisantes pour 14 services et leur construction (à titre indicatif, le profil QA prévoit environ 7,6 Gio de plafonds mémoire pour ses services, hors Docker/WSL et compilation).
 - PowerShell pour les commandes suivantes.
+- Ollama installé localement ; modèle `qwen2.5:7b` disponible (`ollama pull qwen2.5:7b`).
 
 ### 2. Cloner et configurer
 
@@ -212,17 +262,17 @@ TELEGRAM_BOT_TOKEN=
 EBANK_TELEGRAM_BOT_USERNAME=
 ```
 
-Le token Telegram est facultatif. Sans token, aucun polling réel n'est lancé. Le fichier `.env` doit rester privé.
+Pour le profil IA local, renseigner aussi `EBANK_AI_ENABLED=true`, `EBANK_AI_PROVIDER=ollama`, `EBANK_AI_MODEL=qwen2.5:7b`, `EBANK_OLLAMA_URL=http://host.docker.internal:11434`, et quatre secrets distincts (`MCP_AI_SECRET`, `MCP_AI_CONFIRM_SECRET`, `EBANK_AI_BOT_KEY`, `EBANK_AI_TELEGRAM_KEY`). Laisser `EBANK_AI_EXTERNAL_AUTHORIZED=false` et `EBANK_OPENAI_KEY=` vide. Pour l'activation numérique, suivre le [bootstrap Keycloak](keycloak/ONBOARDING_BOOTSTRAP.md) ; n'activer `EBANK_ONBOARDING_ENABLED=true` qu'après configuration du service account dédié. Le token Telegram est facultatif. Sans token, aucun polling réel n'est lancé. Activer `EBANK_AI_TELEGRAM_ENABLED=true` seulement après configuration du bot et des clés. Le fichier `.env` doit rester privé.
 
 ### 3. Démarrer les services
 
 ```powershell
-docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml config --quiet
-docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml up -d --build --wait --wait-timeout 420
-docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml ps -a
+docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml -f compose.ai.yml config --quiet
+docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml -f compose.ai.yml up -d --build --wait --wait-timeout 420
+docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml -f compose.ai.yml ps -a
 ```
 
-Attendre les contrôles de santé et la fin de `kafka-init` avec le code de sortie 0. Le profil renforcé publie uniquement le portail et Keycloak en boucle locale.
+Attendre les contrôles de santé des 14 services et la fin de `kafka-init` avec le code de sortie 0. Le profil renforcé publie uniquement le portail et Keycloak en boucle locale.
 
 | Accès | Adresse |
 | --- | --- |
@@ -244,7 +294,7 @@ Les valeurs d'exemple du dépôt pour une installation neuve utilisent sinon le 
 Pour arrêter sans supprimer les données :
 
 ```powershell
-docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml stop
+docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml -f compose.ai.yml stop
 ```
 
 Relancer avec la même commande `up`, le même nom de projet et les mêmes volumes. Ne jamais utiliser `down -v` pour un environnement à conserver.
@@ -254,18 +304,20 @@ Relancer avec la même commande `up`, le même nom de projet et les mêmes volum
 Créer un bot de test via [BotFather](https://t.me/BotFather). Dans le fichier `.env` privé, renseigner `TELEGRAM_BOT_TOKEN` et `EBANK_TELEGRAM_BOT_USERNAME` (sans @), puis recréer les services concernés avec la même configuration Compose :
 
 ```powershell
-docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml up -d telegram-bot credit-service
+docker compose -p ebank-demo -f docker-compose.yml -f compose.hardening.yml -f compose.ai.yml up -d telegram-bot credit-service
 ```
 
 Un seul processus de polling par token. Depuis l'espace client, créer un lien d'association temporaire, ouvrir le bot en conversation privée et confirmer le code à usage unique dans Angular. Essayer ensuite `/credit` ou `/status`.
 
 ## Parcours de démonstration
 
+[Voir la démonstration complète en vidéo](#démonstration-intégrale--mode-sombre-et-cinq-sessions-authentifiées).
+
 1. **Amal** saisit un montant et une durée dans Angular, vérifie le récapitulatif puis confirme. La référence apparaît dans son historique.
 2. Amal associe Telegram et soumet une seconde demande en confirmant explicitement la conversation.
 3. **Conseiller** consulte les deux dossiers, renseigne une décision et son motif, puis vérifie les indicateurs.
 4. Amal retrouve les décisions et notifications dans son espace. **Samir** ne peut pas accéder aux données d'Amal.
-5. **Gestionnaire** consulte le portefeuille et crée une fiche client, puis lui rattache un compte bancaire. Dans la version officielle actuelle, la création bancaire reste indépendante de Keycloak. Dans le candidat onboarding, le gestionnaire choisit explicitement une inscription complète ou active une fiche non liée ; la première connexion impose le changement du mot de passe. Aucun rapprochement automatique par nom ou e-mail.
+5. **Gestionnaire** consulte le portefeuille et crée une fiche client, puis lui rattache un compte bancaire. Le gestionnaire choisit explicitement une inscription complète ou active une fiche non liée ; la première connexion impose le changement du mot de passe. Aucun rapprochement automatique par nom ou e-mail.
 
 ```mermaid
 sequenceDiagram
@@ -315,7 +367,7 @@ sequenceDiagram
 
 ## Tests et validation
 
-La validation locale du **26 décembre 2026** est documentée dans [GESTIONNAIRE_VERIFICATION.md](docs/GESTIONNAIRE_VERIFICATION.md).
+La validation historique du **26 décembre 2026** est documentée dans [GESTIONNAIRE_VERIFICATION.md](docs/GESTIONNAIRE_VERIFICATION.md).
 
 | Validation locale rapportée | Résultat |
 | --- | --- |
@@ -330,7 +382,7 @@ La validation locale du **26 décembre 2026** est documentée dans [GESTIONNAIRE
 | Consolidation | 13 crédits historiques et 9 notifications préservés |
 | Telegram externe après migration | 1 nouvelle demande réelle de démonstration, vérifiée en PostgreSQL |
 
-Au terme du test, 14 crédits étaient présents et 9 notifications conservées. La nouvelle demande était en attente. Les tests réels de décision/notification et de reprise Kafka figurent dans les rapports. Le déploiement consolidé compte 13 services en exécution et un conteneur d'initialisation Kafka terminé avec succès.
+Au terme de cette recette historique (avant Spring AI), 14 crédits étaient présents et 9 notifications conservées. La nouvelle demande était en attente. Les tests réels de décision/notification et de reprise Kafka figurent dans les rapports. À ce stade historique, le déploiement consolidé comptait 13 services en exécution et un conteneur d'initialisation Kafka terminé avec succès.
 
 ### Intégration continue
 
@@ -349,7 +401,7 @@ Consulter le badge CI en haut de page pour l’état courant de main (pas une pr
 | [Activation numérique sécurisée](docs/SECURE_CUSTOMER_ONBOARDING.md) | Architecture, provisionnement, configuration privée et recette |
 | [Assistant Spring AI : validation](docs/SPRING_AI_VERIFICATION.md) | Résultats locaux, preuve de latence et état de la recette Docker isolée |
 | [Assistant Spring AI : architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md) | Limites des rôles, MCP, confirmation, résilience et modèle local |
-| [Rapport de recette onboarding](docs/SECURE_ONBOARDING_VERIFICATION.md) | Tests réels, résultats et limites du candidat non déployé |
+| [Rapport de recette onboarding](docs/SECURE_ONBOARDING_VERIFICATION.md) | Tests réels et limites du candidat testé avant déploiement |
 | [Bootstrap Keycloak](keycloak/ONBOARDING_BOOTSTRAP.md) | Délégation FGAP et compte de service limité |
 | [Audit de sécurité](docs/ADMIN_SECURITY_AUDIT.md) | Autorisations, tests et limites |
 | [Consolidation du déploiement](docs/DEPLOYMENT_CONSOLIDATION.md) | Sauvegardes, migration, vérification et retour arrière |
@@ -359,22 +411,23 @@ Consulter le badge CI en haut de page pour l’état courant de main (pas une pr
 | [Durcissement du déploiement](DEPLOYMENT_HARDENING.md) | Isolation et contraintes de production |
 | [Galerie des captures](screenshots/README.md) | Index des preuves visuelles |
 
-**Périmètre :** démonstration académique locale. L'onboarding reste un candidat validé sur une pile QA séparée et désactivé par défaut ; sa mise en service officielle nécessite une décision et une procédure de sauvegarde/cutover distinctes. La pagination gestionnaire reste locale et Kafka privilégie le laboratoire mono-broker. Une exploitation bancaire réelle nécessiterait notamment TLS, politique et gestion de secrets dédiée, canal d'invitation sécurisé, haute disponibilité, supervision, tests de charge, sécurité et conformité.
+### Résultats de la version officielle et limites
+
+- Source applicative validée : `92847ecf`. La stabilisation du 27 décembre rapporte 186 tests automatisés réussis ; voir [rapport final](docs/FINAL_STABILIZATION_REPORT.md).
+- Migration locale validée : 14 services permanents, Keycloak sur 28090, portail sur 4200. La [matrice de conformité](docs/FINAL_ACADEMIC_COMPLIANCE_VERDICT.md) correspond au candidat testé avant la migration ; le [rapport de migration](docs/OFFICIAL_SPRING_AI_MIGRATION.md) et la vidéo officielle complètent ces preuves.
+- Les vérifications de reprise Kafka, rejeu et persistance ont été réalisées en QA : [preuves visuelles](screenshots/academic-final-47d9ea8/), [complément Telegram](docs/FINAL_TELEGRAM_LIVE_ADDENDUM.md). Le tournage final n'a pas provoqué de panne du déploiement officiel.
+- Pour la dernière vidéo, les trois crédits affichés ont bien été créés par l'application ; le statut Telegram de la demande IA acceptée a été vérifié. La confirmation Telegram a été réalisée par l'utilisatrice ; aucun clic n'a été simulé.
+- Mémoire conversationnelle actuelle : historique web en mémoire, réinitialisé à l'actualisation ou à la déconnexion ; session serveur en mémoire avec expiration après 600 secondes. Le contexte IA contient au maximum trois messages utilisateur antérieurs et certaines lectures précises n'utilisent pas cet historique. La confirmation de crédit expire séparément après 180 secondes. Une mémoire durable sécurisée n'est pas incluse dans cette version.
+
+### Vidéos complémentaires (archives)
+
+- [Démonstration officielle précédente, 2 min 49](docs/demo/Ebank_Official_Complete_Demo_Silent.mp4) ([provenance](docs/demo/Ebank_Official_Complete_Demo_Provenance.json)) : preuves réelles, y compris séquences QA historiques.
+- [Montage intermédiaire en mode sombre](docs/demo/Ebank_Official_Dark_Mode_Complete.mp4) ([provenance](docs/demo/Dark_Mode_Provenance.json)) : remplacé par la vidéo finale de 4 min 11.
+
+**Périmètre :** démonstration académique locale. L'onboarding et Spring AI sont intégrés à la pile officielle après recette et migration sauvegardée ; les nouveaux déploiements doivent configurer explicitement les secrets et permissions requis. La pagination gestionnaire reste locale et Kafka privilégie le laboratoire mono-broker. Une exploitation bancaire réelle nécessiterait notamment TLS, politique et gestion de secrets dédiée, canal d'invitation sécurisé, haute disponibilité, supervision, tests de charge, sécurité et conformité.
 
 ---
 
 **Wijdane AARROUB** · Master SDIA — ENSET Mohammedia
 
 [GitHub](https://github.com/wijdane-ARB)
-
-### Démonstration Spring AI (recette isolée)
-
-La vidéo réelle silencieuse `Ebank_Spring_AI_Demo_Silent_Final.mp4` (2 min 22, 15 scènes) et les 27 captures QA sont incluses dans l'archive locale de revue; voir le [rapport de validation](docs/SPRING_AI_VERIFICATION.md). Le montage raccourcit les attentes, sans simuler de résultat, et ne prétend pas montrer une conversation Telegram externe validée.
-
-### Complément de recette Telegram réelle (27 décembre 2026)
-
-Le scénario externe de dépôt, décision pendant arrêt du consommateur, reprise et rejeu Kafka est validé : [preuve de recette finale](docs/FINAL_TELEGRAM_LIVE_ADDENDUM.md). Le candidat reste isolé ; aucune migration officielle.
-
-**Recontrôle notifications :** erreur HTTP 500 reproduite sur Samir pendant l'arrêt du consommateur QA, HTTP 200 rétabli pour Samir et Amal après redémarrage, isolation et empreinte inchangées. Le cas d'une liste vide HTTP 200 a été testé sur données fictives. Voir le complément et [la séquence d'architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md#séquence-de-recette-externe-validée-2712-images-finales).
-
-**Verdict fonctionnel académique :** [matrice finale et vérifications](docs/FINAL_ACADEMIC_COMPLIANCE_VERDICT.md). Les deux tests manuels statut/annulation ont été confirmés par l'utilisatrice, zéro écriture correspondant au brouillon annulé vérifiée ; captures finales à joindre. Pas de publication ni migration officielle.
