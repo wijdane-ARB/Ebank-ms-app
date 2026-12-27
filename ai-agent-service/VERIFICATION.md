@@ -36,3 +36,21 @@ Un premier essai réel sur APIs bancaires isolées avec le JAR précédent a cor
 - Historique limité à 3 questions de 240 caractères, prompt système compact, liste de lecture réduite uniquement pour les formulations simples non ambiguës et le rôle autorisé. Le véritable ChatClient doit choisir l'outil, MCP doit retourner les données réelles. Le modèle conserve les mêmes poids; aucun changement de fournisseur. Les propriétés Spring AI 2.0.1 vérifiées dans les métadonnées locales sont `spring.ai.ollama.chat.num-ctx=4096`, `num-predict=128`, `keep-alive=15m`. Aucune promesse d'amélioration de latence sans mesures comparables; pas de préchargement ni d'arrêt Ollama.
 - `mvn -o -B -ntp clean verify` : **31 tests, 0 échec, 0 erreur** (26 conversation/outil + 5 HTTP); JAR SHA256 `407AB337D9C6F6CFE12C4C3AE18C9D36B554783BDBBD09D832B6A2A49F6900F7`. Les nouveaux tests couvrent les durées FR/EN, le rejet, l'enchaînement montant/durée sans perte et l'étanchéité des outils de lecture.
 - Le script `qa/benchmark_local_fixture.py` a passé la vérification syntaxique et --help; il mesure le temps de réponse de bout en bout, observe la résidence avant appel et vérifie les compteurs d'écriture. Aucun appel d'inférence ni benchmark de latence exécuté à cette étape, en coordination avec les tests Docker.
+
+### Mesures réelles en loopback après les correctifs
+
+Le 27 décembre 2026, le JAR de `53964af` (SHA-256 ci-dessus) a été lancé sur 127.0.0.1:18865, avec la vraie fixture MCP Python sur 127.0.0.1:18862 et une autorité JWT RSA fictive. Ollama réellement exécuté sur le poste, Qwen2.5:7b digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, Q4_K_M. Après l'essai, le modèle était résident avec contexte observé 4096, mémoire allouée 5,069,917,388 octets, VRAM 0 (CPU), et expiration compatible avec 15 minutes de keep-alive. Les deux processus de QA seuls sont ensuite arrêtés; aucun modèle n'a été déchargé.
+
+| Cas REST / données fictives | Résidence observée avant appel | Temps (s) | Résultat |
+|---|---|---:|---|
+| Solde fictif 100.01 | Froide (modèle absent dans /api/ps) | 69.136 | OK |
+| Solde fictif 100.01 | Chaude | 7.693 | OK |
+| Solde fictif 100.01 | Chaude | 7.580 | OK |
+| 1250 DH sur 1,5 ans | Chaude | 46.668 | 1250.00 / 18 mois, confirmation nécessaire |
+| Demande 2300 DH sans durée | Sans appel modèle | 0.044 | Clarification |
+| Réponse seule : 18 | Chaude | 22.570 | 2300.00 / 18 mois, confirmation nécessaire |
+| 1250 DH sur 1,5 mois | Sans appel modèle | 0.024 | Clarification, aucune préparation |
+
+**7/7 cas réussis.** Médiane solde à chaud 7.6365 s (n=2), aucun appel de soumission et zéro crédit créé selon les compteurs de la fixture. La mesure inclut REST, JWT, Spring AI, Ollama et MCP avec APIs bancaires aval simulées. Préparation et lecture ont des coûts différents. Host Docker builds simultanés, échantillon minuscule, cache de prompt et état OS non contrôlés : ne pas revendiquer de gain causal ni de débit production. Le contrôle de résidence ne prétend pas garantir un cache OS froid. Les journaux privés contenant les tokens de fixture ne sont pas inclus.
+
+Données agrégées originales : `qa/evidence/latency_balance_20261227.json` et `qa/evidence/latency_duration_20261227.json`. Script de reproduction des trois temps de lecture : `qa/benchmark_local_fixture.py`; pour les cas durée, répéter les messages du tableau avec un UUID neuf par scénario et le même UUID pour les deux tours de la demande 2300. Ne jamais appeler confirm dans cet essai.

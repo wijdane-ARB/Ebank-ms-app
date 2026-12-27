@@ -1,0 +1,59 @@
+{
+  "recordedUtc": "20261227T150343Z",
+  "javaJarSha256": "407ab337d9c6f6cfe12c4c3ae18c9d36b554783bdbbd09d832b6a2a49f6900f7",
+  "agentCommit": "53964af",
+  "fictionalFixture": true,
+  "localModelBefore": [],
+  "localModelAfter": [
+    {
+      "name": "qwen2.5:7b",
+      "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+      "size": 5069917388,
+      "size_vram": 0,
+      "context_length": 4096,
+      "expires_at": "2026-12-27T15:22:11.9467258Z"
+    }
+  ],
+  "durationTrials": [
+    {
+      "case": "decimal_years",
+      "expected": "NEEDS_CONFIRMATION",
+      "status": "NEEDS_CONFIRMATION",
+      "elapsedSeconds": 46.668,
+      "passed": true,
+      "amount": "1250.00",
+      "durationMonths": 18
+    },
+    {
+      "case": "split_amount",
+      "expected": "CLARIFY",
+      "status": "CLARIFY",
+      "elapsedSeconds": 0.044,
+      "passed": true
+    },
+    {
+      "case": "split_bare_duration",
+      "expected": "NEEDS_CONFIRMATION",
+      "status": "NEEDS_CONFIRMATION",
+      "elapsedSeconds": 22.57,
+      "passed": true,
+      "amount": "2300.00",
+      "durationMonths": 18
+    },
+    {
+      "case": "fractional_months",
+      "expected": "CLARIFY",
+      "status": "CLARIFY",
+      "elapsedSeconds": 0.024,
+      "passed": true
+    }
+  ],
+  "counts": {
+    "fixtureOnly": true,
+    "bankMocked": true,
+    "webSubmitCalls": 0,
+    "distinctWebCredits": 0,
+    "mockedBankCalls": 6
+  },
+  "balanceExit": 0
+}
