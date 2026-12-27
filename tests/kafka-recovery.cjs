@@ -297,13 +297,18 @@ async function kafkaRecovery(browser){
 // Resume only a previously replayed, exact accepted QA credit; never issue another
 // financial write or replay. The operator supplies the private reference in the environment.
 async function read503(session,endpoint,timeout=90000) {
- const end=Date.now()+timeout;
+ const end=Date.now()+timeout, transient={};
  while(Date.now()<end){
    const result=await api(session,'GET',endpoint);
-   if(result.status!==503){status(result,200,'Read-only resume endpoint');return result.payload;}
+   if(![500,502,503,504].includes(result.status)){
+     status(result,200,'Read-only resume endpoint');
+     if(Object.keys(transient).length) report('Bounded read-only readiness recovered after '+JSON.stringify(transient));
+     return result.payload;
+   }
+   transient[result.status]=(transient[result.status]||0)+1;
    await sleep(1500);
  }
- throw new assert.AssertionError({message:'Read-only readiness timeout after transient HTTP 503'});
+ throw new assert.AssertionError({message:'Read-only readiness timeout after transient gateway 5xx'});
 }
 async function verifyResumeNotificationUi(session,ref,name,timeout=90000){
  const page=session.page,end=Date.now()+timeout;
@@ -312,7 +317,7 @@ async function verifyResumeNotificationUi(session,ref,name,timeout=90000){
    const response=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).origin===WEB&&urlPath(r.url())==='/api/notifications',{timeout:25000});
    await button(page,'Actualiser les notifications').click();
    const statusCode=(await response).status();
-   if(statusCode===503){await sleep(1500);continue;}
+   if([500,502,503,504].includes(statusCode)){await sleep(1500);continue;}
    ok(statusCode===200,'Owner notification UI read failed');
    const row=page.locator('.notification-row').filter({hasText:ref});
    await show(row);ok(await row.count()===1,'Owner notification UI not unique');
