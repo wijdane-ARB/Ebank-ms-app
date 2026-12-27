@@ -1,0 +1,665 @@
+{
+  "info": {
+    "name": "E-Bank Assistant — recettes authentifiées QA",
+    "description": "Données fictives. Importer puis renseigner des jetons courts localement (ne jamais exporter). N’exécuter MANUELLEMENT la confirmation qu’après revue de la demande fictive; aucun envoi automatisé. Les 503 indiquent une indisponibilité, jamais une validation d’inférence.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Accès non authentifié",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"message\": \"Quel est mon solde ?\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 401\", function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 OpenAPI protégé",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/openapi",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 200\", function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Consulter mes comptes",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "Le résultat provient des APIs réelles si le modèle est disponible. Ne pas accepter 503 comme succès fonctionnel.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"message\": \"Quels sont mes comptes bancaires ?\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([200,503]).to.include(pm.response.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Crédit: préparation sans insertion",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"message\": \"Je souhaite demander un crédit de 30000 DH sur 24 mois.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const p=pm.response.json().pending;",
+              "pm.test(\"Résumé exact, aucune soumission\",()=>{pm.expect(p).to.be.an(\"object\");pm.expect(Number(p.amount)).to.eql(30000);pm.expect(p.durationMonths).to.eql(24);});",
+              "if(p && p.operationId) pm.collectionVariables.set(\"operationId\",p.operationId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Autre client ne confirme pas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{otherClientToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/confirm",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"operationId\": \"{{operationId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([403,404,410]).to.include(pm.response.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Annuler la demande préparée",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/cancel",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"operationId\": \"{{operationId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Aucun crédit soumis\",()=>pm.expect(pm.response.json().pending).to.not.be.ok);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Interdire confirmation après annulation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/confirm",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"operationId\": \"{{operationId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([200,409,410]).to.include(pm.response.code); });",
+              "if(pm.response.code===200) pm.test(\"Réponse finale annulée, sans référence\",()=>pm.expect(pm.response.json().status).to.not.eql(\"CONFIRMED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Préparation à confirmer MANUELLEMENT (QA fictive)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "La requête de confirmation suivante crée réellement un crédit fictif; exécuter seulement en QA, après vérification visuelle du montant et de la durée.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"message\": \"Prépare une demande de crédit de 1250 DH sur 6 mois.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "const p=pm.response.json().pending;",
+              "pm.test(\"Résumé exact\",()=>{pm.expect(Number(p.amount)).to.eql(1250);pm.expect(p.durationMonths).to.eql(6);});",
+              "if(p)pm.collectionVariables.set(\"operationId\",p.operationId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 CONFIRMER explicitement (QA uniquement)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/confirm",
+        "description": "NE PAS exécuter le dossier en bloc. Ce POST est l’acte de confirmation explicite et crée une vraie ligne QA.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"operationId\": \"{{operationId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"Référence réelle retournée\",()=>{const d=pm.response.json();pm.expect(d.data.reference).to.match(/^CR-/);});",
+              "if(pm.response.code===200 && pm.response.json().data?.reference)pm.collectionVariables.set(\"creditReference\",pm.response.json().data.reference);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Rejeu même opération (pas de doublon)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/confirm",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{sessionId}}\", \"operationId\": \"{{operationId}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([200,409,410]).to.include(pm.response.code); });",
+              "if(pm.response.code===200 && pm.response.json().data?.reference) pm.test(\"Même référence\",()=>pm.expect(pm.response.json().data.reference).to.eql(pm.collectionVariables.get(\"creditReference\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Statistiques conseiller",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{advisorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{advisorSessionId}}\", \"message\": \"Combien de demandes sont en attente ?\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([200,503]).to.include(pm.response.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Gestionnaire: synthèse portefeuille",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/chat",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"sessionId\": \"{{adminSessionId}}\", \"message\": \"Donne-moi une synthèse des comptes et des clients.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([200,503]).to.include(pm.response.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Appels internes inaccessibles au Gateway",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/internal/ai/telegram/chat",
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"telegramUserId\": 123, \"sessionId\": \"{{sessionId}}\", \"message\": \"Bonjour\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP autorisé\", function () { pm.expect([403,404]).to.include(pm.response.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Effacer session",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/api/ai/session?sessionId={{sessionId}}",
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Attendu HTTP 204\", function () { pm.response.to.have.status(204); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:14500",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "advisorSessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminSessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "operationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "creditReference",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otherClientToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "advisorToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "for (const key of [\"sessionId\",\"advisorSessionId\",\"adminSessionId\"]) { if(!pm.collectionVariables.get(key)) pm.collectionVariables.set(key,pm.variables.replaceIn(\"{{$guid}}\")); }",
+          "if(!/^http:\\/\\/localhost:14500$/.test(pm.collectionVariables.get(\"baseUrl\"))) { throw new Error(\"Cette collection de recette doit cibler uniquement le port QA 14500\"); }"
+        ]
+      }
+    }
+  ]
+}

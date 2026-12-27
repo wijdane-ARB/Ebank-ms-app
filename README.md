@@ -20,6 +20,17 @@ Projet académique réalisé individuellement par **Wijdane AARROUB** — Master
 
 ![Inscription complète depuis le gestionnaire (recette fictive)](screenshots/secure-onboarding-qa-20261226/02a-onboarding-form.png)
 
+## Extension E-Bank Assistant (Spring AI)
+
+Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring Boot / Spring AI avec ChatClient, MCP Streamable HTTP, JWT, Eureka et Gateway, intégré à Angular et au bot Telegram existant; **Ollama Qwen2.5:7b local**, option OpenAI désactivée par défaut. Aucun modèle ne décide des crédits. Les demandes sont préparées puis confirmées explicitement, sous contrôle du service métier et de son outbox Kafka. Les rôles client, conseiller et gestionnaire bénéficient de capacités distinctes, les données d'autres utilisateurs ne sont jamais des arguments du modèle.
+
+- [Audit initial et architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md)
+- [Démarrage QA, démonstration, rollback](docs/SPRING_AI_QA_GUIDE.md)
+- [Collection Postman sans secrets](docs/Ebank_AI_QA.postman_collection.json)
+- [Rapport de vérification](docs/SPRING_AI_VERIFICATION.md) — résultats exécutés et limites, distincts du protocole.
+
+**L'application officielle 4200/28090 et ses 13 services demeurent préservés.** Le candidat 14 services est isolé sous 14500/28500, pas de remplacement avant accord et validation. Aucun Discord, aucune clé payante ni donnée bancaire réelle.
+
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
