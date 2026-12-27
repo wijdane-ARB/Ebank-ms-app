@@ -80,3 +80,32 @@ réelle, aucun accès au réseau Telegram, aucune inférence LLM ni conteneur :
 ```powershell
 python -m unittest -v test_ai_integration
 ```
+
+### Ordonnancement du bot et résilience de l'IA
+
+Le bot conserve **une seule boucle** `getUpdates`. Jusqu'à 16 utilisateurs
+vérifiés peuvent être traités simultanément, avec une file FIFO par identité :
+les messages, confirmations, annulations et tentatives d'un même utilisateur
+restent ordonnés. Les demandes IA lentes n'empêchent donc pas les autres
+utilisateurs d'utiliser `/credit` ou `/status`.
+
+Le transport IA possède un pool de connexions indépendant et deux quotas :
+4 conversations et 4 actions IA simultanées. À saturation, une nouvelle
+conversation IA est refusée immédiatement avec les commandes déterministes de
+secours, plutôt que d'attendre dans une file IA non bornée.
+
+Une fenêtre de 100 mises à jour non acquittées limite la mémoire. Le polling
+continue pendant leur traitement et déduplique les répétitions ; l'offset
+Telegram ne dépasse jamais une mise à jour antérieure encore en cours (ou
+en attente de ses tentatives bornées). Si la fenêtre est pleine derrière
+une mise à jour lente, le bot applique une contre-pression jusqu'à ce que
+l'acquittement soit possible. Il ne supprime pas d'updates en attente pour
+continuer à recevoir. Après interruption, aucune opération financière IA
+ambiguë n'est rejouée par le bot ; le backend conserve son propre contrôle
+d'idempotence.
+
+Tests hors réseau Telegram et hors LLM :
+
+```powershell
+python -m unittest -v test_concurrency test_ai_integration test_integration
+```

@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import dataclass
 from copy import copy
+from collections import OrderedDict, deque
 from decimal import Decimal
 from datetime import datetime
 import logging
@@ -40,6 +41,15 @@ CANCELLED = "Conversation annulée. Aucune nouvelle demande n’a été envoyée
 GATEWAY_TIMEOUT = 12.0
 DIALOGUE_TTL = 300
 MAX_UPDATE_ATTEMPTS = 3
+# Keep one polling loop. At most a Telegram batch of unacknowledged updates
+# and sixteen independent user workers may be in memory at any time.
+MAX_PENDING_UPDATES = 100
+MAX_CONCURRENT_USERS = 16
+DUPLICATE_POLL_INTERVAL = 1.0
+# Inference capacity fails fast before using every user worker. Confirmation
+# and cancellation have their own independent, smaller request budget.
+MAX_AI_CHAT_REQUESTS = 4
+MAX_AI_ACTION_REQUESTS = 4
 AI_TTL = 300
 AI_TIMEOUT = 90.0
 AI_REPLY_LIMIT = 3500
@@ -184,6 +194,8 @@ class AiAgent:
             raise ValueError("Configuration IA invalide")
         self.client, self.url = client, url.rstrip("/")
         self.headers = {"X-Ebank-AI-Bot-Key": key}
+        self.chat_slots = asyncio.BoundedSemaphore(MAX_AI_CHAT_REQUESTS)
+        self.action_slots = asyncio.BoundedSemaphore(MAX_AI_ACTION_REQUESTS)
 
     async def call(self, action, telegram_id, session_id, **payload):
         if action not in ("chat", "confirm", "cancel") or not canonical_uuid(session_id):
@@ -196,12 +208,18 @@ class AiAgent:
                 raise ServiceError(400)
         elif set(payload) != {"operationId"} or not canonical_uuid(payload["operationId"]):
             raise ServiceError(400)
+        # No unbounded AI wait queue: when capacity is occupied, free the
+        # user's worker promptly so the next legacy command can proceed.
+        slots = self.chat_slots if action == "chat" else self.action_slots
+        if slots.locked():
+            raise ServiceError(503)
         try:
-            async with asyncio.timeout(AI_TIMEOUT):
-                result = await self.client.post(
-                    self.url + "/internal/ai/telegram/" + action,
-                    headers=self.headers, timeout=AI_TIMEOUT, follow_redirects=False,
-                    json={"telegramUserId": telegram_id, "sessionId": session_id, **payload})
+            async with slots:
+                async with asyncio.timeout(AI_TIMEOUT):
+                    result = await self.client.post(
+                        self.url + "/internal/ai/telegram/" + action,
+                        headers=self.headers, timeout=AI_TIMEOUT, follow_redirects=False,
+                        json={"telegramUserId": telegram_id, "sessionId": session_id, **payload})
         except (httpx.HTTPError, TimeoutError):
             raise ServiceError() from None
         if not result.is_success:
@@ -250,6 +268,18 @@ def verified_user(actor, chat):
     return telegram_user_id
 
 
+def update_identity(update):
+    """Scheduler identity is the same verified private sender as bot routing."""
+    if not isinstance(update, dict):
+        return None
+    callback = update.get("callback_query")
+    event = callback if isinstance(callback, dict) else update.get("message")
+    actor = event.get("from") if isinstance(event, dict) else None
+    msg = event.get("message") if isinstance(callback, dict) else event
+    chat = msg.get("chat") if isinstance(msg, dict) else None
+    return verified_user(actor, chat)
+
+
 def format_credit(item):
     if not isinstance(item, dict) or not isinstance(item.get("reference"), str):
         return None
@@ -275,12 +305,7 @@ class Bot:
         # If sending a reply fails after a state transition, restore the previous
         # live dialogue so retrying this same update keeps its original intent.
         # A committed credit is protected by the backend's idempotent grant.
-        callback = update.get("callback_query")
-        event = callback if isinstance(callback, dict) else update.get("message")
-        actor = event.get("from") if isinstance(event, dict) else None
-        msg = event.get("message") if isinstance(callback, dict) else event
-        chat = msg.get("chat") if isinstance(msg, dict) else None
-        identity = verified_user(actor, chat)
+        identity = update_identity(update)
         prior = self.dialogues.get(identity) if identity is not None else None
         previous = copy(prior) if prior and prior.expires_at > self.now() else None
         try:
@@ -581,30 +606,171 @@ class Bot:
         return await self.telegram.send(who, "Demande enregistrée.\n" + line)
 
 
-async def process_updates(bot, updates, offset, *, sleep=asyncio.sleep):
-    """Handle each update before advancing the next getUpdates offset.
+def ordered_updates(updates):
+    if not isinstance(updates, list):
+        return []
+    return sorted((u for u in updates if isinstance(u, dict)
+                   and type(u.get("update_id")) is int and u["update_id"] >= 0),
+                  key=lambda u: u["update_id"])
 
-    Retry a failed update in order with bounded backoff; a poison update is
-    explicitly abandoned after the retry budget so it cannot stall the queue.
-    Never log update contents, identities, tokens or transient exception text.
-    """
-    valid = [u for u in updates if isinstance(u, dict)
-             and type(u.get("update_id")) is int and u["update_id"] >= 0] if isinstance(updates, list) else []
-    for update in sorted(valid, key=lambda u: u["update_id"]):
+
+async def process_one_update(bot, update, *, sleep=asyncio.sleep):
+    """Finish (or abandon after bounded retries) without logging payload data."""
+    for attempt in range(MAX_UPDATE_ATTEMPTS):
+        try:
+            await bot.handle(update)
+            return
+        except Exception:
+            if attempt + 1 == MAX_UPDATE_ATTEMPTS:
+                LOG.error("Telegram update abandoned after bounded retries; no sensitive details logged.")
+            else:
+                LOG.warning("Telegram update failed; retrying before advancing offset.")
+                await sleep(2 ** attempt)
+
+
+async def process_updates(bot, updates, offset, *, sleep=asyncio.sleep):
+    """Sequential helper retained for the original delivery regression tests."""
+    for update in ordered_updates(updates):
         if update["update_id"] < offset:
             continue
-        for attempt in range(MAX_UPDATE_ATTEMPTS):
-            try:
-                await bot.handle(update)
-                break
-            except Exception:
-                if attempt + 1 == MAX_UPDATE_ATTEMPTS:
-                    LOG.error("Telegram update abandoned after bounded retries; no sensitive details logged.")
-                else:
-                    LOG.warning("Telegram update failed; retrying before advancing offset.")
-                    await sleep(2 ** attempt)
+        await process_one_update(bot, update, sleep=sleep)
         offset = update["update_id"] + 1
     return offset
+
+
+class UpdateDispatcher:
+    """Bounded per-user FIFO dispatcher, completion-based Telegram acknowledgement.
+
+    The poller continues receiving while workers execute distinct users' updates.
+    Until all lower accepted IDs finish, getUpdates keeps the earliest unconfirmed
+    ID. Repeated deliveries are deduplicated in memory; no offset acknowledges an
+    unfinished update. Capacity is bounded by the Telegram batch size. When the
+    window fills behind a slow oldest update, we wait for completion deliberately
+    instead of prematurely acknowledging work that would disappear on a crash.
+    """
+
+    def __init__(self, bot, *, offset=0, max_pending=MAX_PENDING_UPDATES,
+                 max_workers=MAX_CONCURRENT_USERS, sleep=asyncio.sleep):
+        if (not isinstance(max_workers, int) or not isinstance(max_pending, int)
+                or not 1 <= max_workers <= max_pending <= MAX_PENDING_UPDATES):
+            raise ValueError("Invalid Telegram dispatcher capacity")
+        self.bot = bot
+        self.offset = offset
+        self.max_pending, self.max_workers = max_pending, max_workers
+        self.sleep = sleep
+        self.pending = {}  # accepted update ID -> terminal handling completed
+        self._queues = OrderedDict()  # verified user -> FIFO of that user's updates
+        self._active = {}  # verified user -> task, one worker per user
+        self._progress = asyncio.Event()
+        self._closed = False
+
+    @property
+    def full(self):
+        return len(self.pending) >= self.max_pending
+
+    @property
+    def active_count(self):
+        return len(self._active)
+
+    def offer(self, updates):
+        if self._closed:
+            return 0
+        admitted = 0
+        for update in ordered_updates(updates):
+            identifier = update["update_id"]
+            if identifier < self.offset or identifier in self.pending:
+                continue
+            if self.full:
+                break
+            user = update_identity(update)
+            self.pending[identifier] = False
+            self._queues.setdefault(user, deque()).append(update)
+            admitted += 1
+        self._schedule()
+        return admitted
+
+    def _schedule(self):
+        if self._closed:
+            return
+        while len(self._active) < self.max_workers:
+            # None is the fast path for invalid/unsupported updates. Keep it
+            # separate from every valid authenticated user's queue.
+            ready = next(((user, queue) for user, queue in self._queues.items()
+                          if user not in self._active and queue), None)
+            if ready is None:
+                break
+            user, queue = ready
+            update = queue.popleft()
+            if not queue:
+                del self._queues[user]
+            self._active[user] = asyncio.create_task(self._run_one(user, update))
+
+    async def _run_one(self, user, update):
+        try:
+            await process_one_update(self.bot, update, sleep=self.sleep)
+            self.pending[update["update_id"]] = True
+            self._advance()
+        finally:
+            self._active.pop(user, None)
+            # Round-robin distinct users with waiting work; preserve FIFO within
+            # each user's queue including retries, confirmation and cancellation.
+            if user in self._queues:
+                self._queues.move_to_end(user)
+            self._progress.set()
+            self._schedule()
+
+    def _advance(self):
+        while self.pending:
+            first = min(self.pending)
+            if not self.pending[first]:
+                break
+            self.pending.pop(first)
+            self.offset = first + 1
+
+    async def wait_for_capacity(self):
+        while self.full and not self._closed:
+            self._progress.clear()
+            if self.full:
+                await self._progress.wait()
+
+    async def wait_idle(self):
+        while self._active or self._queues:
+            self._progress.clear()
+            if self._active or self._queues:
+                await self._progress.wait()
+
+    async def close(self):
+        # Never acknowledge queued or interrupted work during shutdown.
+        self._closed = True
+        tasks = list(self._active.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._queues.clear()
+        self._progress.set()
+
+
+async def poll_updates(telegram, dispatcher, *, sleep=asyncio.sleep):
+    failures = 0
+    try:
+        while True:
+            await dispatcher.wait_for_capacity()
+            try:
+                updates = await telegram.updates(dispatcher.offset)
+                failures = 0
+            except ServiceError:
+                failures += 1
+                LOG.warning("Bot API indisponible ; attente avant nouvelle lecture.")
+                await sleep(min(2 ** min(failures, 5), 30))
+                continue
+            admitted = dispatcher.offer(updates)
+            if admitted == 0:
+                # Telegram may return the oldest in-flight update immediately
+                # until eligible for acknowledgement. Avoid busy polling.
+                await sleep(DUPLICATE_POLL_INTERVAL)
+    finally:
+        await dispatcher.close()
 
 
 async def main():
@@ -616,8 +782,13 @@ async def main():
         await asyncio.Event().wait()
     if not TOKEN_FORMAT.fullmatch(token) or min(len(key), len(secret)) < 24:
         raise SystemExit("Configuration Telegram invalide. Vérifiez les variables locales sans publier leurs valeurs.")
+    # Isolate slow inference sockets from Telegram polling and classical
+    # credit/MCP sockets; bounded worker slots further reserve legacy capacity.
     async with httpx.AsyncClient(trust_env=False) as polling_client, httpx.AsyncClient(
-            trust_env=False, headers={"Authorization": f"Bearer {secret}"}) as protocol_client:
+            trust_env=False, headers={"Authorization": f"Bearer {secret}"}) as protocol_client, httpx.AsyncClient(
+            trust_env=False, limits=httpx.Limits(
+                max_connections=MAX_AI_CHAT_REQUESTS + MAX_AI_ACTION_REQUESTS,
+                max_keepalive_connections=MAX_AI_CHAT_REQUESTS + MAX_AI_ACTION_REQUESTS)) as ai_client:
         telegram = TelegramApi(polling_client, token)
         credit = PrivateCredit(polling_client, os.getenv("CREDIT_BASE_URL", "http://credit-service:8058"), key)
         mcp = CreditMcp(protocol_client, os.getenv("MCP_URL", "http://mcp-server:8062/mcp"))
@@ -627,22 +798,11 @@ async def main():
         agent = None
         if (ai_enabled and len(agent_key) >= 32 and
                 agent_key not in (key, secret, token) and valid_agent_url(agent_url)):
-            agent = AiAgent(polling_client, agent_url, agent_key)
+            agent = AiAgent(ai_client, agent_url, agent_key)
         elif ai_enabled and agent_key:
             LOG.warning("Canal IA Telegram désactivé : configuration interne invalide.")
         bot = Bot(telegram, credit, mcp, agent=agent)
-        offset = 0
-        failures = 0
-        while True:
-            try:
-                updates = await telegram.updates(offset)
-                failures = 0
-            except ServiceError:
-                failures += 1
-                LOG.warning("Bot API indisponible ; attente avant nouvelle lecture.")
-                await asyncio.sleep(min(2 ** min(failures, 5), 30))
-                continue
-            offset = await process_updates(bot, updates, offset)
+        await poll_updates(telegram, UpdateDispatcher(bot))
 
 
 if __name__ == "__main__":
