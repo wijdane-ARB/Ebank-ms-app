@@ -96,7 +96,7 @@ async function verifyTelegramAssociation(page){
   assert.ok(['LINKED','UNLINKED','PENDING'].includes(state.status),'Unexpected authoritative Telegram association status');
   if(state.status==='LINKED'){
     await visible(page.getByText('Compte associé',{exact:true}));
-    await visible(button(page,"Révoquer l'association"));
+    await visible(button(page,"Révoquer l’association"));
     assert.equal(await page.locator('#code,.link-form').count(),0,'Linked state must not display code input');
     assert.equal(await link(page,'Ouvrir dans Telegram').count(),0,'Existing link must not expose a deep link');
     await page.screenshot({path:join(captureDir,'angular-08-association-telegram.png'),animations:'disabled',fullPage:true,mask:[page.locator('.user-chip')]});
