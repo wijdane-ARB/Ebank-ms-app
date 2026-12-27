@@ -1,0 +1,1 @@
+Verified restoration UTC: 12/27/2026 15:58:29 QA stopped: True Originally running development containers restored: 20/20 Official E-Bank services running: 13 Previously paused Airflow services still paused: 3 QA named volumes retained: 6 No volumes removed. No push, merge or official deployment replacement.
