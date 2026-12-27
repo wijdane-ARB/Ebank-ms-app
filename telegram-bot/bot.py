@@ -3,11 +3,12 @@ import asyncio
 from dataclasses import dataclass
 from copy import copy
 from decimal import Decimal
+from datetime import datetime
 import logging
 import os
 import re
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 from mcp import ClientSession
@@ -39,6 +40,17 @@ CANCELLED = "Conversation annulée. Aucune nouvelle demande n’a été envoyée
 GATEWAY_TIMEOUT = 12.0
 DIALOGUE_TTL = 300
 MAX_UPDATE_ATTEMPTS = 3
+AI_TTL = 300
+AI_TIMEOUT = 90.0
+AI_REPLY_LIMIT = 3500
+MAX_AI_SESSIONS = 512
+AI_HELP = "\nVous pouvez aussi poser vos questions sur vos cr\u00e9dits en langage naturel."
+AI_UNAVAILABLE = ("L'assistant IA est indisponible. Utilisez /credit pour une demande classique "
+                  "ou /status pour consulter vos demandes.")
+AI_CONFIRM_UNKNOWN = ("La confirmation n'a pas pu \u00eatre vérifiée. "
+                      "Utilisez /status avant de recommencer.")
+AI_CANCEL_LOCAL = ("Conversation IA annulée localement. Aucun envoi n'a été déclenché "
+                   "par cette annulation. Consultez /status en cas de doute.")
 
 
 class ServiceError(Exception):
@@ -64,7 +76,9 @@ class TelegramApi:
         raise ServiceError()
 
     async def send(self, chat_id, text, keyboard=None):
-        data = {"chat_id": chat_id, "text": text}
+        # Prevent model-suggested links from triggering third-party preview fetches.
+        data = {"chat_id": chat_id, "text": text,
+                "link_preview_options": {"is_disabled": True}}
         if keyboard:
             data["reply_markup"] = {"inline_keyboard": keyboard}
         await self.request("sendMessage", data)
@@ -141,6 +155,82 @@ class CreditMcp:
         return result.structuredContent.get("data")
 
 
+def canonical_uuid(value):
+    if not isinstance(value, str) or len(value) != 36:
+        return False
+    try:
+        return str(UUID(value)) == value
+    except (ValueError, AttributeError):
+        return False
+
+
+def valid_agent_url(value):
+    """Only the Compose service or local dev host can receive the internal key."""
+    try:
+        url = httpx.URL(value)
+        return (url.scheme in ("http", "https") and
+                url.host in ("ai-agent-service", "localhost", "127.0.0.1", "::1") and
+                not url.username and not url.password and not url.query and
+                not url.fragment and url.path in ("", "/"))
+    except (httpx.InvalidURL, TypeError):
+        return False
+
+
+class AiAgent:
+    """Private Spring AI transport. No agent credentials in Telegram or prompts."""
+
+    def __init__(self, client, url, key):
+        if not valid_agent_url(url) or not isinstance(key, str) or len(key) < 32:
+            raise ValueError("Configuration IA invalide")
+        self.client, self.url = client, url.rstrip("/")
+        self.headers = {"X-Ebank-AI-Bot-Key": key}
+
+    async def call(self, action, telegram_id, session_id, **payload):
+        if action not in ("chat", "confirm", "cancel") or not canonical_uuid(session_id):
+            raise ServiceError(400)
+        if type(telegram_id) is not int or not 0 < telegram_id < 2**52:
+            raise ServiceError(400)
+        if action == "chat":
+            if (set(payload) != {"message"} or not isinstance(payload["message"], str)
+                    or not 1 <= len(payload["message"]) <= 250):
+                raise ServiceError(400)
+        elif set(payload) != {"operationId"} or not canonical_uuid(payload["operationId"]):
+            raise ServiceError(400)
+        try:
+            async with asyncio.timeout(AI_TIMEOUT):
+                result = await self.client.post(
+                    self.url + "/internal/ai/telegram/" + action,
+                    headers=self.headers, timeout=AI_TIMEOUT, follow_redirects=False,
+                    json={"telegramUserId": telegram_id, "sessionId": session_id, **payload})
+        except (httpx.HTTPError, TimeoutError):
+            raise ServiceError() from None
+        if not result.is_success:
+            raise ServiceError(result.status_code)
+        try:
+            body = result.json()
+        except ValueError:
+            raise ServiceError() from None
+        if not isinstance(body, dict):
+            raise ServiceError()
+        return body
+
+
+@dataclass
+class AiPending:
+    operation_id: str
+    amount: str
+    months: int
+    challenge: str
+    expires_at: float
+
+
+@dataclass
+class AiDialogue:
+    session_id: str
+    expires_at: float
+    pending: AiPending | None = None
+
+
 @dataclass
 class Dialogue:
     intent: str
@@ -174,9 +264,12 @@ def format_credit(item):
 
 
 class Bot:
-    def __init__(self, telegram, credit, mcp, now=time.monotonic, ttl=DIALOGUE_TTL):
+    def __init__(self, telegram, credit, mcp, now=time.monotonic, ttl=DIALOGUE_TTL,
+                 *, agent=None, wall_now=time.time):
         self.telegram, self.credit, self.mcp, self.now, self.ttl = telegram, credit, mcp, now, ttl
         self.dialogues = {}
+        self.agent, self.wall_now = agent, wall_now
+        self.ai_dialogues = {}
 
     async def handle(self, update):
         # If sending a reply fails after a state transition, restore the previous
@@ -206,6 +299,10 @@ class Bot:
         for identity, dialogue in list(self.dialogues.items()):
             if dialogue.expires_at <= now:
                 self.dialogues.pop(identity, None)
+        for identity, dialogue in list(self.ai_dialogues.items()):
+            if (dialogue.expires_at <= now or
+                    (dialogue.pending is not None and dialogue.pending.expires_at <= now)):
+                self.ai_dialogues.pop(identity, None)
         callback = update.get("callback_query")
         if isinstance(callback, dict):
             message = callback.get("message")
@@ -235,14 +332,19 @@ class Bot:
 
     async def command(self, who, command, argument):
         if command == "/help":
-            return await self.telegram.send(who, HELP)
+            return await self.telegram.send(who, HELP + (AI_HELP if self.agent else ""))
         if command == "/cancel":
             removed = self.dialogues.pop(who, None)
+            ai = self.ai_dialogues.pop(who, None)
+            if ai is not None:
+                return await self.cancel_ai(who, ai)
             return await self.telegram.send(who, CANCELLED if removed else "Aucune conversation en cours.")
         if command == "/start":
             self.dialogues.pop(who, None)
+            # Never carry AI memory or a confirm button across account linking.
+            self.ai_dialogues.pop(who, None)
             if not argument:
-                return await self.telegram.send(who, HELP)
+                return await self.telegram.send(who, HELP + (AI_HELP if self.agent else ""))
             if not LINK_FORMAT.fullmatch(argument):
                 return await self.telegram.send(who, "Lien invalide. Régénérez-le depuis E-Bank.")
             try:
@@ -261,8 +363,10 @@ class Bot:
         try:
             if not await self.credit.linked(who):
                 self.dialogues.pop(who, None)
+                self.ai_dialogues.pop(who, None)
                 return await self.telegram.send(who, LINK_REQUIRED)
             if command == "/credit":
+                self.ai_dialogues.pop(who, None)
                 self.dialogues[who] = Dialogue(uuid4().hex, self.now() + self.ttl)
                 return await self.telegram.send(who, "Quel montant souhaitez-vous emprunter, en MAD ? Exemple : 15000,00.")
             if argument:
@@ -282,6 +386,8 @@ class Bot:
     async def message(self, who, text):
         dialogue = self.dialogues.get(who)
         if not dialogue:
+            if self.agent is not None:
+                return await self.ai_message(who, text)
             return await self.telegram.send(who, "Aucune conversation en cours. Tapez /credit ou /help.")
         if dialogue.phase == "amount":
             if not AMOUNT_FORMAT.fullmatch(text) or Decimal(text.replace(",", ".")) < Decimal("0.01"):
@@ -302,7 +408,143 @@ class Bot:
         if dialogue.phase == "confirm":
             return await self.telegram.send(who, "Utilisez le bouton Confirmer ou Annuler du récapitulatif.")
 
+    def _ai_response(self, dialogue, body, *, allow_pending):
+        if not isinstance(body, dict) or body.get("sessionId") != dialogue.session_id:
+            raise ServiceError()
+        reply = body.get("reply")
+        if not isinstance(reply, str) or not reply.strip() or len(reply) > AI_REPLY_LIMIT:
+            raise ServiceError()
+        try:
+            if len(reply.encode("utf-16-le")) // 2 > AI_REPLY_LIMIT:
+                raise ServiceError()
+        except UnicodeError:
+            raise ServiceError() from None
+        raw = body.get("pending")
+        if raw is None:
+            dialogue.pending = None
+            return reply
+        if not allow_pending or not isinstance(raw, dict):
+            raise ServiceError()
+        operation, amount = raw.get("operationId"), raw.get("amount")
+        months, expires = raw.get("durationMonths"), raw.get("expiresAt")
+        if (not canonical_uuid(operation) or not isinstance(amount, str) or
+                not AMOUNT_FORMAT.fullmatch(amount) or Decimal(amount.replace(",", ".")) <= 0 or
+                type(months) is not int or not 1 <= months <= 600 or
+                not isinstance(expires, str) or len(expires) > 45):
+            raise ServiceError()
+        try:
+            expiry = datetime.fromisoformat(expires.replace("Z", "+00:00"))
+            if expiry.utcoffset() is None:
+                raise ValueError()
+            remaining = expiry.timestamp() - self.wall_now()
+        except (ValueError, TypeError, OverflowError, OSError):
+            raise ServiceError() from None
+        if remaining <= 0:
+            raise ServiceError(410)
+        now = self.now()
+        dialogue.pending = AiPending(operation, amount, months, uuid4().hex,
+                                     min(dialogue.expires_at, now + AI_TTL, now + remaining))
+        if dialogue.pending.expires_at <= now:
+            dialogue.pending = None
+            raise ServiceError(410)
+        return reply
+
+    async def send_ai_pending(self, who, pending):
+        # The displayed amount/duration come from the server's structured draft,
+        # never from a model statement. The button maps to this exact local draft.
+        if pending.expires_at <= self.now():
+            self.ai_dialogues.pop(who, None)
+            return await self.telegram.send(who, EXPIRED)
+        summary = (f"Récapitulatif : {pending.amount.replace('.', ',')} MAD "
+                   f"sur {pending.months} mois.\n"
+                   "Aucune demande envoyée. Confirmez ou annulez avec le bouton.")
+        # Do not let free-form agent prose supersede the exact structured summary.
+        keyboard = [[{"text": "Confirmer", "callback_data": f"ac:{pending.challenge}"},
+                     {"text": "Annuler", "callback_data": f"ax:{pending.challenge}"}]]
+        await self.telegram.send(who, summary, keyboard)
+
+    async def ai_message(self, who, text):
+        dialogue = self.ai_dialogues.get(who)
+        try:
+            if not await self.credit.linked(who):
+                self.ai_dialogues.pop(who, None)
+                return await self.telegram.send(who, LINK_REQUIRED)
+            now = self.now()
+            if dialogue and (dialogue.expires_at <= now or
+                    (dialogue.pending and dialogue.pending.expires_at <= now)):
+                self.ai_dialogues.pop(who, None)
+                dialogue = None
+            if dialogue and dialogue.pending:
+                # No natural-language confirmation can call /confirm; even "oui"
+                # just redisplays the exact summary with the same two buttons.
+                if text.casefold().strip() in {"annule", "annuler", "annule cette demande", "cancel"}:
+                    self.ai_dialogues.pop(who, None)
+                    return await self.cancel_ai(who, dialogue)
+                return await self.send_ai_pending(who, dialogue.pending)
+            if dialogue is None:
+                if len(self.ai_dialogues) >= MAX_AI_SESSIONS:
+                    return await self.telegram.send(who, AI_UNAVAILABLE)
+                dialogue = AiDialogue(str(uuid4()), now + AI_TTL)
+                self.ai_dialogues[who] = dialogue
+            body = await self.agent.call("chat", who, dialogue.session_id, message=text)
+            # Session idle timeout applies on completed requests.
+            dialogue.expires_at = self.now() + AI_TTL
+            reply = self._ai_response(dialogue, body, allow_pending=True)
+        except ServiceError as e:
+            self.ai_dialogues.pop(who, None)
+            return await self.telegram.send(who, LINK_REQUIRED if e.status == 403 else
+                EXPIRED if e.status == 410 else AI_UNAVAILABLE)
+        if dialogue.pending:
+            return await self.send_ai_pending(who, dialogue.pending)
+        return await self.telegram.send(who, reply)
+
+    async def cancel_ai(self, who, dialogue):
+        pending = dialogue.pending
+        if pending is None:
+            return await self.telegram.send(who, CANCELLED)
+        # Caller already discarded local state. Failure cannot leave a usable
+        # confirmation button; the server-side draft is also time limited.
+        try:
+            if self.agent is not None and pending.expires_at > self.now() and await self.credit.linked(who):
+                result = await self.agent.call("cancel", who, dialogue.session_id,
+                                               operationId=pending.operation_id)
+                self._ai_response(dialogue, result, allow_pending=False)
+            else:
+                return await self.telegram.send(who, AI_CANCEL_LOCAL)
+        except ServiceError:
+            return await self.telegram.send(who, AI_CANCEL_LOCAL)
+        return await self.telegram.send(who, CANCELLED)
+
+    async def ai_callback(self, who, data):
+        dialogue = self.ai_dialogues.get(who)
+        pending = dialogue.pending if dialogue else None
+        if (self.agent is None or not pending or
+                min(pending.expires_at, dialogue.expires_at) <= self.now() or
+                data not in (f"ac:{pending.challenge}", f"ax:{pending.challenge}")):
+            return await self.telegram.send(who, EXPIRED)
+        # Consume the local confirmation challenge before asynchronous I/O.
+        # Even an interrupted response may have committed: do not retry it.
+        self.ai_dialogues.pop(who, None)
+        if data.startswith("ax:"):
+            return await self.cancel_ai(who, dialogue)
+        try:
+            if not await self.credit.linked(who):
+                return await self.telegram.send(who, LINK_REQUIRED)
+            if pending.expires_at <= self.now():
+                return await self.telegram.send(who, EXPIRED)
+            body = await self.agent.call("confirm", who, dialogue.session_id,
+                                         operationId=pending.operation_id)
+            reply = self._ai_response(dialogue, body, allow_pending=False)
+        except ServiceError as e:
+            return await self.telegram.send(who, {
+                403: LINK_REQUIRED, 410: EXPIRED,
+            }.get(e.status, AI_CONFIRM_UNKNOWN))
+        # No cached private credit response and no repeated confirmation on retry.
+        return await self.telegram.send(who, reply)
+
     async def callback(self, who, data):
+        if isinstance(data, str) and data.startswith(("ac:", "ax:")):
+            return await self.ai_callback(who, data)
         active = self.dialogues.get(who)
         if active and active.expires_at <= self.now():
             self.dialogues.pop(who, None)
@@ -379,7 +621,16 @@ async def main():
         telegram = TelegramApi(polling_client, token)
         credit = PrivateCredit(polling_client, os.getenv("CREDIT_BASE_URL", "http://credit-service:8058"), key)
         mcp = CreditMcp(protocol_client, os.getenv("MCP_URL", "http://mcp-server:8062/mcp"))
-        bot = Bot(telegram, credit, mcp)
+        agent_key = os.getenv("EBANK_AI_BOT_KEY", "")
+        agent_url = os.getenv("AI_AGENT_BASE_URL", "http://ai-agent-service:8065")
+        ai_enabled = os.getenv("EBANK_AI_TELEGRAM_ENABLED", "true").strip().lower() == "true"
+        agent = None
+        if (ai_enabled and len(agent_key) >= 32 and
+                agent_key not in (key, secret, token) and valid_agent_url(agent_url)):
+            agent = AiAgent(polling_client, agent_url, agent_key)
+        elif ai_enabled and agent_key:
+            LOG.warning("Canal IA Telegram désactivé : configuration interne invalide.")
+        bot = Bot(telegram, credit, mcp, agent=agent)
         offset = 0
         failures = 0
         while True:
