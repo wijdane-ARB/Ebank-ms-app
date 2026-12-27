@@ -62,4 +62,3 @@ try {
     Health (Scoped 'ai-agent-service')
 }
 Write-Host 'PASS both actual outages restored; only candidate services affected.'
-

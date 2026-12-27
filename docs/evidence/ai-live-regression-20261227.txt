@@ -29,5 +29,5 @@ PASS Exact replay on broker, group lag zero, one notification in DB/API/UI
 PASS Notification DB and service restarted, fingerprint unchanged
 PASS Credit PostgreSQL and service restarted, same canonical fingerprint and accepted reference
 MCP nonempty real read: Keycloak Authorization Code + PKCE HTTP200/302/200; notification private API HTTP200 count1, fields reference,status,channel,occurredAt strings; ACCEPTED 1, ANGULAR 1; actual MCP tools/call HTTP200 ok=true, count1, exact allowlisted equality true. Empty and nonempty both passed.
-Final agent exact image SHA: 
+Final agent exact image SHA:
 sha256:d73be9ca9deab14aaa366cdd14974dc58596941060548d960771d84adecefd58
