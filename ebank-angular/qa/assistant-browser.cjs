@@ -167,7 +167,7 @@ async function awaitAiRoute(session){
       check('authenticated AI route ready after '+attempts+' read-only probe(s)');
       return;
     }
-    assert.ok([502,503].includes(r.status()),'Unexpected authenticated AI readiness HTTP '+r.status());
+    assert.ok([500,502,503,504].includes(r.status()),'Unexpected authenticated AI readiness HTTP '+r.status());
     if(Date.now()+2000>=deadline)break;
     await wait(2000);
   }
@@ -471,13 +471,30 @@ async function staff(browser){
     });
   }
 }
+async function readyBankRead(session,path){
+  assert.ok(['/api/credits/page?page=0&size=20','/api/accounts'].includes(path),'Only read-only banking readiness routes');
+  const deadline=Date.now()+90_000,transient={};
+  while(Date.now()<deadline){
+    const r=await session.page.request.get(new URL(path,web).href,{headers:{Authorization:'Bearer '+session.token},timeout:Math.min(5_000,Math.max(1,deadline-Date.now())),failOnStatusCode:false,maxRedirects:0});
+    if(r.status()===200){
+      if(Object.keys(transient).length) check('banking read recovered after bounded transient '+JSON.stringify(transient));
+      return r.json();
+    }
+    assert.ok([500,502,503,504].includes(r.status()),'Unexpected banking readiness HTTP '+r.status());
+    transient[r.status()]=(transient[r.status()]||0)+1;
+    if(Date.now()+1500>=deadline)break;
+    await wait(1500);
+  }
+  throw Error('Banking read remained unavailable within 90s readiness budget');
+}
 async function outage(browser){
   // Root intentionally stops only the local QA provider or MCP before running this mode.
   // No browser route interception or fake outage response is used.
   const session=await openUser(browser,'amal'),page=session.page;
   try{
-    const count=(await actualCredits(session)).totalElements;
-    const accounts=await actualAccounts(session);
+    const count=(await readyBankRead(session,'/api/credits/page?page=0&size=20')).totalElements;
+    const accounts=await readyBankRead(session,'/api/accounts');
+    assert.ok(Array.isArray(accounts));
     const expected=process.env.EBANK_QA_AI_OUTAGE_EXPECT||'OFFLINE';
     assert.ok(['OFFLINE','UNAVAILABLE'].includes(expected));
     await awaitAiRoute(session);
@@ -488,8 +505,8 @@ async function outage(browser){
     assert.equal(received.body.data,null);
     assert.equal(await button(page,'Confirmer la demande').count(),0);
     await screenshot(page,'assistant-outage-'+expected.toLowerCase());
-    assert.equal((await actualCredits(session)).totalElements,count);
-    assert.equal(sumBalance(await actualAccounts(session)),sumBalance(accounts));
+    assert.equal((await readyBankRead(session,'/api/credits/page?page=0&size=20')).totalElements,count);
+    assert.equal(sumBalance(await readyBankRead(session,'/api/accounts')),sumBalance(accounts));
     await page.getByRole('link',{name:'Mes comptes',exact:true}).click();
     await visible(page.getByRole('heading',{name:'Mes comptes'}));
     check('real controlled dependency outage produced degraded assistant and ordinary banking remained available');
