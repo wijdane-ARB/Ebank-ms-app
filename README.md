@@ -22,7 +22,7 @@ Projet académique réalisé individuellement par **Wijdane AARROUB** — Master
 
 ## Extension E-Bank Assistant (Spring AI)
 
-Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring Boot / Spring AI avec ChatClient, MCP Streamable HTTP, JWT, Eureka et Gateway, intégré à Angular et au bot Telegram existant; **Ollama Qwen2.5:7b local**, option OpenAI désactivée par défaut. Aucun modèle ne décide des crédits. Les demandes sont préparées puis confirmées explicitement, sous contrôle du service métier et de son outbox Kafka. Les rôles client, conseiller et gestionnaire bénéficient de capacités distinctes, les données d'autres utilisateurs ne sont jamais des arguments du modèle.
+Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring Boot / Spring AI avec ChatClient, MCP Streamable HTTP, JWT, Eureka et Gateway, intégré à Angular et **au même bot Telegram bancaire existant** : commandes classiques et dialogue IA naturel dans une seule conversation privée. Aucun second bot permanent, aucun compte ou stockage crédit parallèle. Les deux modes partagent la même association vérifiée, le même service MCP (routes privées distinctes), le même Credit Service, les mêmes bases et l’outbox Kafka. **Ollama Qwen2.5:7b local exclusivement pour cette recette** ; aucune clé OpenAI, profil externe ni appel payant. Aucun modèle ne décide des crédits. Les demandes sont préparées puis confirmées explicitement, sous contrôle métier. Les capacités sont limitées par rôle et propriétaire.
 
 - [Audit initial et architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md)
 - [Démarrage QA, démonstration, rollback](docs/SPRING_AI_QA_GUIDE.md)
@@ -31,13 +31,13 @@ Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring
 
 **L'application officielle 4200/28090 et ses 13 services demeurent préservés.** Le candidat 14 services est isolé sous 14500/28500, pas de remplacement avant accord et validation. Aucun Discord, aucune clé payante ni donnée bancaire réelle.
 
-**État de la recette du 27 décembre :** 164 tests réussis, 0 ignoré, 0 échec (Agent 36, Angular 48, Telegram 21, autres modules inclus). Sept images modifiées reconstruites depuis leurs sources; 14 services QA effectivement démarrés puis arrêtés après recette, initialisation Kafka terminée (code 0). Les vrais Keycloak, Spring AI/Qwen, MCP, OpenFeign, PostgreSQL, Kafka et les trois espaces navigateur ont été exercés. Le bot dédié Telegram a passé le préflight getMe, zéro webhook/update en attente; aucun chat externe n'a été exécuté, l'autorisation Desktop ayant expiré. Le token QA est revenu à vide, les 20 conteneurs non liés sont restaurés et l'application officielle reste disponible.
+**Preuves historiques du 27 décembre (versions antérieures identifiées dans les rapports) :** 164 tests réussis, 0 ignoré, 0 échec. Sept images sources construites; 14 services QA démarrés, init Kafka terminée (code 0). Les vrais Keycloak, Spring AI/Qwen, MCP, OpenFeign, PostgreSQL, Kafka et les trois espaces navigateur ont été exercés. Ces preuves ne valent pas validation automatique des images suivantes. La recette Telegram externe utilise temporairement un bot QA distinct pour éviter tout conflit avec le poller officiel; sa validation sur les derniers correctifs reste à documenter.
 
 - **Crédit et lecture IA :** années décimales converties exactement en mois entiers (1,5 an → 18 mois); mois fractionnaires refusés; durée seule complète le montant préexistant. Une nouvelle demande efface les valeurs partielles. Le tour courant explicite ne transmet pas l'historique au modèle; référence exacte obligatoire, zéro argument métier pour une lecture sans paramètre.
 - **Web et Kafka :** lectures des comptes, historique, statut et notifications personnelles comparées aux API réelles; isolation des trois rôles, annulation, confirmation, rejeu, logout, reprise broker/consommateur, persistance PostgreSQL et H2 vérifiées. Un échec contextuel de notifications a été reproduit puis corrigé; retests réels avec et sans contexte PASS. La confirmation incertaine verrouille les nouvelles actions même sur HTTP 2xx.
 - **Résilience :** MCP indisponible → UNAVAILABLE (28,525 s); Ollama volontairement inaccessible seulement pour le service QA → OFFLINE (2,459 s), après readiness authentifiée. Les opérations bancaires ordinaires restent disponibles. Le modèle Ollama partagé n'a jamais été arrêté.
 - **Latence CPU :** fixture isolée, solde 69,136 s à froid observé, 7,693 / 7,580 s à chaud; navigateur réel, notifications 15,514 s sans historique et 23,871 s après une demande de statut (53,245 s). Le contexte est 4096 et la résidence 15 min; performances variables, aucun gain causal ou objectif de production revendiqué.
-- **Telegram :** un seul poller, 16 travailleurs maximum, quatre requêtes de chat IA et quatre actions IA simultanées. Le bot dédié a passé le préflight getMe/absence webhook/zéro mise à jour en attente. La preuve du chat réseau n'est pas encore acquise; l'association fictive et MCP interne sont déjà vérifiés.
+- **Telegram :** un seul poller par environnement et par token, commandes `/credit`, `/status`, `/help`, `/cancel` et conversation IA sur le même bot. Le correctif vérifié `9fb92f8` préserve l’association existante lors de `/start` et recontrôle la liaison avant d’interpréter un refus d’autorisation comme absence de liaison. Deux associations persistées ont passé les sondes internes réelles; aucune révocation/réassociation nécessaire pendant le diagnostic. Les 24 tests bot, 8 MCP et 40 Agent de ce commit et les empreintes privées inchangées sont documentés [ici](docs/evidence/telegram-association-correction-20261227.md). Les sondes internes ne remplacent pas une conversation Telegram externe. Voir le [protocole de recette](docs/TELEGRAM_AI_LIVE_QA.md).
 - [Preuves agrégées de démarrage, reprise, lecture et persistance](docs/evidence/) et [rapport de vérification détaillé](docs/SPRING_AI_VERIFICATION.md).
 
 ## Sommaire
@@ -132,7 +132,7 @@ flowchart LR
     N --> NP
 ```
 
-Le service Crédit centralise les validations métier pour les deux canaux. La décision du conseiller est définitive et conserve sa justification.
+Le service Crédit centralise les validations métier pour les deux canaux. Dans le candidat Spring AI, le Gateway et le bot existant appellent le même agent, qui utilise la route privée `/ai-mcp` du même MCP. Les commandes classiques conservent `/mcp` et restent utilisables même si l’agent est indisponible. Le diagramme détaillé de cette extension est dans [l’audit d’architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md). La décision du conseiller est définitive et conserve sa justification.
 
 ### Stack technique
 
@@ -335,7 +335,7 @@ Le workflow [GitHub Actions](.github/workflows/ci.yml) couvre les modules Java, 
 - [CI de la branche gestionnaire](https://github.com/wijdane-ARB/Ebank-ms-app/actions/runs/51975047717) : réussie.
 - [CI après fusion sur main](https://github.com/wijdane-ARB/Ebank-ms-app/actions/runs/51975166898), consultée le 26 décembre : **10 jobs réussis sur 10** après relance du job `ebank-service` (le premier essai avait rencontré une limitation HTTP 429 de Maven Central).
 
-Consulter le badge CI en haut de page pour l'état courant. Ne pas exécuter les tests d'intégration mutatifs sur les données d'une installation conservée.
+Consulter le badge CI en haut de page pour l’état courant de main (pas une preuve de CI distante pour la branche locale non publiée). Le workflow candidat inclut également le module Agent, les tests Python avec dépendances verrouillées et la validation Compose AI. La recette externe Telegram, le vrai navigateur et la mesure Ollama locale restent des preuves séparées. Pour un nouveau checkout et des identifiants QA indépendants, suivre le [guide reproductible](docs/SPRING_AI_QA_GUIDE.md). Ne pas exécuter les tests d’intégration mutatifs sur les données d’une installation conservée.
 
 ## Documentation
 

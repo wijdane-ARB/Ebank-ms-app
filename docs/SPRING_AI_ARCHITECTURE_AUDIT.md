@@ -19,19 +19,18 @@
 ```mermaid
 flowchart LR
   W[Angular: QA 14500 / officiel 4200] --> GW[Gateway OAuth2]
-  U[Utilisateur Telegram privé] --> TB[Bot Telegram]
+  U[Utilisateur Telegram privé] --> TB[Bot unique: classique + IA]
   W --> KC[Keycloak: QA 28500 / officiel 28090]
   GW --> C[Customer Service]
   GW --> A[Ebank Service / OpenFeign]
   GW --> CR[Credit Service]
   GW --> N[Notification service]
   A -->|JWT utilisateur| C
-  TB -->|Commandes classiques| MCP[Serveur MCP Python]
+  TB -->|Commandes classiques: /mcp| MCP[Serveur MCP Python]
   TB -->|Clé interne + id Telegram vérifié| AI[Spring AI Agent]
   GW -->|JWT vérifié| AI
   AI -->|ChatClient; intention seulement| O[Ollama local Qwen]
-  AI -. facultatif, autorisation explicite .-> OA[OpenAI]
-  AI -->|MCP Streamable HTTP, contexte hors prompt| MCP
+  AI -->|MCP Streamable HTTP: /ai-mcp, contexte hors prompt| MCP
   MCP -->|JWT, lecture limitée| C & A & CR & N
   MCP -->|clé machine dédiée, liaison vérifiée| CR
   CR --> PG[(PostgreSQL crédit + outbox)]
@@ -42,6 +41,12 @@ flowchart LR
 ```
 
 Le réseau `ai-banking` interne joint MCP uniquement aux services métier nécessaires et Keycloak; `mcp-plane` demeure séparé des bases et du réseau Kafka; l'agent ne rejoint aucune base ni le broker. `ai-egress` est nécessaire pour l'accès au modèle hôte. Le fournisseur Ollama est limité aux hôtes locaux explicitement autorisés. Aucun nouveau port publié pour l'agent, aucune base propre à l'agent, un unique service additionnel. `/internal/ai/**` n'est jamais routé par le Gateway. MCP `/mcp` historique est conservé; le nouveau `/ai-mcp` utilise identité par requête et deux clés indépendantes. L'ancienne autorisation Telegram n'est pas partagée avec l'agent.
+
+### Unification du bot et conservation des associations
+
+Le candidat ajoute un mode conversationnel au bot bancaire existant, pas un second produit Telegram. En mise en service officielle approuvée, un seul processus de polling exploiterait le token officiel ; le bot d'origine continue d'assurer les commandes classiques sans agent, tandis que les messages naturels passent à Spring AI. Les deux chemins réutilisent l'identité Telegram déjà associée à la même fiche client, le même serveur MCP, le même service Crédit, la même base PostgreSQL, l'outbox Kafka et les notifications. Toute décision finale appartient au conseiller.
+
+Le bot dédié QA est seulement un moyen temporaire de tester isolément le vrai réseau sans concurrencer le poller officiel. Il conserve les associations de **sa propre base QA** ; aucune association officielle n'est importée, déplacée ou révoquée. Le correctif `9fb92f8e95db7322b680ff6b8722d0ecbd8dfa1b` traite le symptôme « Angular associé / Telegram demande une association » : `/start` sur une identité liée (même lien profond périmé) conserve la liaison et la conversation ; un refus 401/403 recontrôle la liaison autoritative et n'est pas assimilé à `UNLINKED`. L'agent ne mappe en 403 que le résultat `not_linked` confirmé par MCP. Une réponse malformée ne donne aucun accès. Les protections confirmation, bindingId, propriétaire et idempotence sont inchangées. Ne pas révoquer une association QA existante pour diagnostiquer une panne, ni contourner la validation : vérifier d'abord la liaison autoritative et les services. [Preuves agrégées et limites](evidence/telegram-association-correction-20261227.md).
 
 ## 3. Demande de crédit confirmée
 
@@ -90,12 +95,12 @@ L'IA n'a **aucun outil de décision** (accepter/refuser), de création de compte
 
 ## 5. État de l'intégration (27 décembre, recette web/bancaire vérifiée)
 
-Docker repris avec autorisation. Le projet QA utilise uniquement des ports loopback 14500 (portail) / 28500 (Keycloak), sans publier Agent/MCP/bases/Kafka. Sept images sources changées ont été construites; les 14 services permanents démarrés, sondes configurées healthy, init Kafka exit 0. Keycloak QA réel et bootstrap dédié vérifiés : délégation d'administration limitée au groupe onboarding CLIENT et compte de service dépourvu d'audience métier. Issuer distinct de celui de l'instance officielle. L'agent final `0464180` a l'image `sha256:42354ae5a7cbe32c949dca9f1a2ebcdc4cc107aa7f8c3b18084c096f789812c6`.
+Recette historique Docker web/bancaire, reprise autorisée : uniquement ports loopback 14500 / 28500, sans publier Agent/MCP/bases/Kafka. Sept images sources changées construites; 14 services permanents démarrés, sondes configurées healthy, init Kafka exit 0. Keycloak QA réel et bootstrap dédié vérifiés : délégation d’administration limitée au groupe onboarding CLIENT et compte de service sans audience métier. Issuer distinct de celui de l’instance officielle. L’image Agent `0464180` (`sha256:42354ae5a7cbe32c949dca9f1a2ebcdc4cc107aa7f8c3b18084c096f789812c6`) est une référence historique seulement.
 
 - Trois espaces navigateur, rôles et JWT, ouverture de session/logout, lectures propriétaires, confirmation distincte/rejeu/annulation vérifiés. La lecture de notifications après un statut a échoué puis a réussi en retest réel après suppression de l'historique du prompt et resserrement des arguments; l'ancien échec n'avait pas encore de diagnostic instrumenté permettant d'en attribuer précisément le paramètre.
 - Vrai crédit IA en PostgreSQL : broker indisponible et outbox durable, reprise, consommateur arrêté puis redémarré, notification récupérée et isolée, rejeu exact idempotent. Empreintes PostgreSQL inchangées après redémarrage. Persistance H2 de 5 clients et 5 comptes vérifiée après un HTTP 503 transitoire et un retest lecture seule.
 - MCP indisponible : UNAVAILABLE 28,525 s; fournisseur inaccessible pour la QA seule : OFFLINE 2,459 s après readiness authentifiée; services bancaires ordinaires disponibles, aucun arrêt d'Ollama partagé. Ces contrôles ne garantissent pas les performances sous charge ni un délai fixe.
 - Diagnostics QA opt-in `EBANK_AI_QA_DIAGNOSTICS` désactivés par défaut; uniquement outil de liste autorisée, étape, forme/compte de champs et catégories bornées, jamais prompt, argument, jeton, adresse, exception brute ou résultat bancaire.
-- 164 tests passés, 0 ignoré; preuve de recette dans [SPRING_AI_VERIFICATION.md](SPRING_AI_VERIFICATION.md) et [evidence](evidence/). Le bot dédié Telegram a passé getMe/absence webhook/zéro update en attente; chat externe non exécuté, autorisation Desktop expirée, non déclaré PASS. Les commandes et l'association fictive MCP interne sont distinctes du test réseau.
+- Historique : 164 tests passés, 0 ignoré sur la recette antérieure, documentés dans [SPRING_AI_VERIFICATION.md](SPRING_AI_VERIFICATION.md). Sur `9fb92f8`, 24/24 bot, 8/8 MCP et 40/40 Agent ; deux associations persistées vérifiées via le vrai handler avec réponse locale, vrai /status MCP, et endpoint binding Agent ; identité fictive non liée refusée ; empreintes privées inchangées. Les images exactes figurent dans [l’incident d’association](evidence/telegram-association-correction-20261227.md). Ces sondes n’émettent aucun message externe Telegram. Les résultats de recette utilisateur réelle et de bout en bout sur les images ultérieures doivent être documentés séparément.
 
 L'application officielle 13 services, ports 4200/28090 et volumes préexistants n'ont pas été reconfigurés. Aucune publication, aucun remplacement, aucun fournisseur externe ni Discord. Prototype académique local uniquement; NO-GO bancaire public.

@@ -6,6 +6,10 @@ soldes et crédits de la recette doivent être fictifs ; aucun identifiant de
 client réel, mot de passe, jeton, code d'association, ni référence bancaire
 n'est à copier dans le dépôt, un rapport public ou une capture.
 
+## Un seul bot bancaire, deux modes
+
+Le produit cible conserve le bot officiel existant, avec les commandes classiques et l'IA conversationnelle dans la même conversation privée. Même association, même Credit Service, serveur MCP (interfaces privées `/mcp` et `/ai-mcp`), base, outbox Kafka, notifications ; pas de bot permanent supplémentaire. Le bot réseau dédié QA n'est qu'un dispositif temporaire, avec un token, une base et une association distincts de l'officiel. Ollama seul, aucun appel OpenAI/Discord. Aucun déploiement/migration du bot officiel avant autorisation et vérification des sauvegardes.
+
 ## Préflight et activation explicitement autorisée
 
 Préconditions : les régressions navigateur sont terminées, les 14 services
@@ -54,8 +58,8 @@ son compte Telegram est la propriétaire de la session. Utilisez un compte
 bancaire **fictif QA** (créez un nouveau client de test si nécessaire). Ne
 connectez jamais un compte bancaire officiel à ce bot.
 
-1. Ouvrez `http://localhost:14500`, connectez-vous en tant que CLIENT QA.
-2. Relevez le nombre de crédits existants dans ce compte. Vérifiez que le
+1. Ouvrez `http://localhost:14500`, connectez-vous en tant que CLIENT QA. Si une association au bot QA est déjà vérifiée, conservez-la et passez au scénario de lecture ; aucune nouvelle association n'est nécessaire.
+2. Pour un compte non lié seulement, relevez le nombre de crédits existants dans ce compte. Vérifiez que le
    compte n'est pas déjà associé à une autre identité.
 3. Ouvrez **Telegram**, générez un lien temporaire. Vérifiez que le nom du
    bot affiché est `Wijdane_EBank_AI_QA_bot` avant de l'ouvrir. Un lien vers
@@ -66,6 +70,10 @@ connectez jamais un compte bancaire officiel à ce bot.
    vérifiez que l'état est **associé**. N'enregistrez pas le lien ni le code
    dans des captures ou des journaux. Sans association, les demandes doivent
    rester refusées.
+
+## Diagnostic d'une association existante
+
+Le correctif `9fb92f8e95db7322b680ff6b8722d0ecbd8dfa1b` a été vérifié par tests et sondes internes réelles : deux associations persistées, `/status` MCP authentifié et vérification binding côté agent; 24/24 tests bot, 8/8 MCP, 40/40 Agent, empreintes privées identiques avant/après. Ce n'est pas une preuve de conversation réseau finale. Voir [le rapport](evidence/telegram-association-correction-20261227.md). Un `/start` normal ou avec ancien lien profond ne doit plus réinitialiser la session d'une identité liée. Une erreur d'autorisation 401/403 n'est pas une preuve de révocation : vérifier l'état LINKED ou UNLINKED dans le service autoritatif et distinguer panne/mauvais contrat. Ne pas supprimer, révoquer ou recréer une association QA pendant ce diagnostic; ne pas effacer les mises à jour en attente ni relancer une confirmation incertaine. Conserver la session et l'historique, examiner seulement les diagnostics agrégés autorisés.
 
 ## Scénarios réels à exécuter et vérifier
 
@@ -84,7 +92,7 @@ updates Telegram pour revendiquer une preuve réelle. Chaque assertion reste
 | Annulation | Nouvelle demande fictive de 1200 MAD sur 9 mois, puis **Annuler** | Nombre inchangé |
 | Secours classique | `/credit`, saisir 1800 puis 15, appuyer **Confirmer** | Demande QA classique visible avec canal TELEGRAM |
 | Consultation classique | `/status`, puis `/status <référence de test>` | Même état et même référence que le portail QA |
-| Révocation et isolation | En fin de recette, révoquer le lien via le portail QA puis envoyer `mes crédits` | Accès refusé, pas de données privées |
+| Isolation / révocation optionnelle | Utiliser une autre fixture non liée, uniquement si un test de révocation distinct est autorisé | Accès refusé, pas de données privées ; conserver l’association QA de la recette active. |
 
 Vérifiez également `/help` et `/cancel`. Un conseiller QA peut décider
 explicitement sur une demande fictive puis vérifier l'événement et la
@@ -138,7 +146,7 @@ ni donnée personnelle.
 
 ## Restauration obligatoire
 
-Révoquez uniquement l'association de test depuis le portail QA. Puis :
+En fin de recette autorisée, conserver l'association QA et ses preuves tant qu'une revue est en cours. Restaurer le bot QA sans token via le lanceur; une révocation éventuelle est une action distincte qui ne doit jamais être utilisée comme dépannage. Puis :
 
 ```powershell
 .\scripts\Start-AiTelegramQa.ps1 -Action Restore

@@ -13,7 +13,23 @@ $qa='D:\E-Bank-Spring-AI-QA-20261227\.env.ai-qa'
 # Aucun port AI/MCP/Kafka/PostgreSQL publié.
 ```
 
-La recette de base utilise 14 conteneurs permanents + init Kafka, 6 volumes propres `ebank-spring-ai-qa_*`, aucun token Telegram réseau ni clé OpenAI. La recette externe Telegram, séparée, nécessite le lanceur dédié et une autorisation. Les 14 services et l’init Kafka ont effectivement démarré; sept images modifiées ont été construites depuis les sources. Le code Agent final `0464180` est validé par 36 tests locaux. Ne pas utiliser `down -v`, `prune` ni réaffecter les ports 4200/28090. Le script vérifie le périmètre avant toute action.
+La recette de base utilise 14 conteneurs permanents + init Kafka, 6 volumes propres `ebank-spring-ai-qa_*`, aucun token Telegram réseau ni clé OpenAI. Les 14 services et sept builds sources ont été vérifiés sur une recette historique ; `0464180` est une ancienne version Agent, et les versions suivantes doivent être identifiées séparément. Le bot dédié QA est temporaire ; le produit cible conserve un seul bot officiel avec commandes classiques et IA. Ne pas utiliser `down -v`, `prune` ni réaffecter les ports 4200/28090. Le script vérifie le périmètre avant toute action.
+
+## Nouveau checkout sans réutiliser de secrets ni de tags locaux
+
+Ce candidat est local et non publié : un clone de `main` seul ne contient pas l'extension. Obtenir l'archive/source ou checkout exact approuvé, noter `git rev-parse HEAD`, vérifier les fichiers et les empreintes fournies. Prérequis : Docker Desktop Linux démarré avec accord, Compose compatible `!override`, Python 3.12 pour le bootstrap/tests, accès aux dépendances/image sources, Ollama local avec le modèle `qwen2.5:7b` déjà disponible et suffisamment de RAM/disque pour 14 services et le modèle (~4,7 Go). Vérifier les ports QA libres ou réservés au projet QA existant. N'utiliser aucune configuration de l'officiel.
+
+Le lanceur QA réutilise normalement trois images locales de baseline vérifiées (discovery, Customer onboarding, notification). Sur un poste neuf, construire ces tags depuis les sources **du checkout candidat** avant le Build QA; ne pas supposer des images préexistantes :
+
+```powershell
+# Dans la racine du checkout candidat ; vérifier l'espace disque au préalable.
+docker build -t ebank-discovery-final:source .\dicovery-sevice
+docker build -t ebank-customer-onboarding-review:20261226-v2 .\Customer-Service
+docker build -t ebank-notification-final:source .\notification-service
+# Puis Start-AiQa.ps1 -Action Validate, Build et Start comme ci-dessus.
+```
+
+Créer `.env.ai-qa` à partir de `.env.example` dans un dossier privé hors dépôt (pour la recette Telegram, le lanceur exige le chemin privé exact documenté). Renseigner avec de nouveaux secrets aléatoires distincts: mots de passe de démo Keycloak et deux bases, clés bot/MCP/AI (au moins 32 caractères et distinctes entre elles), secret onboarding. Garder `TELEGRAM_BOT_TOKEN=`, `EBANK_OPENAI_KEY=`, `EBANK_AI_MAVEN_PROFILE=`, `EBANK_AI_EXTERNAL_AUTHORIZED=false`. Configurer `EBANK_WEB_PORT=14500`, `EBANK_FRONTEND_ORIGIN=http://localhost:14500`, `EBANK_KEYCLOAK_PORT=28500`, `EBANK_KEYCLOAK_URL=http://localhost:28500`, `EBANK_AI_ENABLED=true`, `EBANK_AI_TELEGRAM_ENABLED=true`, `EBANK_AI_PROVIDER=ollama`, `EBANK_AI_MODEL=qwen2.5:7b`, `EBANK_OLLAMA_URL=http://host.docker.internal:11434`. Si l'onboarding fait partie de la recette, activer `EBANK_ONBOARDING_ENABLED=true`; le lanceur applique le bootstrap Keycloak dans QA. Choisir le nom du bot fictif de base sans token ; le lanceur dédié impose le nom du bot QA lors du vrai réseau. Ne jamais imprimer la configuration résolue contenant ces secrets. Suivre [la CI du dépôt](../.github/workflows/ci.yml) pour les dépendances et tests locaux. Le nouveau build doit être validé par ses propres tests, non par une ancienne empreinte d'image.
 
 ## Scénario de démo
 
@@ -50,7 +66,7 @@ Les lectures non vides ont réellement passé le test (15,514 s, statut 53,245 s
 
 ### Réseau Telegram dédié, état distinct
 
-[Procédure complète](TELEGRAM_AI_LIVE_QA.md). Préflight getMe, absence de webhook et zéro update en attente vérifiés. La recette externe est bloquée : autorisation Desktop expirée et pile QA arrêtée; activer uniquement le bot dédié QA sur autorisation distincte via `Start-AiTelegramQa.ps1 -Action Enable -ConfirmLiveQa`. Ne jamais ouvrir le bot officiel ou partager un token. La liaison fictive et le MCP interne déjà vérifiés sont des tests différents. Ne pas déclarer la réussite externe avant les messages et contrôles réels.
+[Procédure complète](TELEGRAM_AI_LIVE_QA.md). Ne jamais démarrer un deuxième poller pour le même token, ouvrir le bot officiel avec une association QA ni partager de token. Le bot dédié QA a passé le préflight ; le correctif `9fb92f8` a aussi validé deux associations persistées par sondes internes sur les vrais services. Ne révoquer ni recréer le lien pendant un diagnostic : vérifier si le service confirme réellement UNLINKED. Les preuves réseau sur la dernière version ne doivent pas être confondues avec les résultats antérieurs ni les tests simulés. La recette réelle nécessite le lanceur dédié et les actions explicitement autorisées.
 
 Swagger/OpenAPI JSON: GET `/api/ai/openapi` par le Gateway avec JWT autorisé; Swagger UI du microservice est interne au réseau. Collection Postman [`Ebank_AI_QA.postman_collection.json`](Ebank_AI_QA.postman_collection.json): uniquement port 14500. Renseigner localement des access tokens courts issus d'une session QA légitime (pas de grant=password ajouté, pas de stockage des secrets dans le dépôt); ne jamais exécuter la collection en bloc: le POST de confirmation est une écriture fictive réelle, volontaire, à exécuter manuellement après lecture du résumé. Effacer les tokens avant export de la collection.
 
