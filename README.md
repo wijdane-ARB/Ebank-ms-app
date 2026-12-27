@@ -372,3 +372,5 @@ La vidéo réelle silencieuse `Ebank_Spring_AI_Demo_Silent_Final.mp4` (2 min 22,
 ### Complément de recette Telegram réelle (27 décembre 2026)
 
 Le scénario externe de dépôt, décision pendant arrêt du consommateur, reprise et rejeu Kafka est validé : [preuve de recette finale](docs/FINAL_TELEGRAM_LIVE_ADDENDUM.md). Le candidat reste isolé ; aucune migration officielle.
+
+**Recontrôle notifications :** erreur HTTP 500 reproduite sur Samir pendant l'arrêt du consommateur QA, HTTP 200 rétabli pour Samir et Amal après redémarrage, isolation et empreinte inchangées. Le cas d'une liste vide HTTP 200 a été testé sur données fictives. Voir le complément et [la séquence d'architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md#séquence-de-recette-externe-validée-2712-images-finales).

@@ -104,3 +104,48 @@ Recette historique Docker web/bancaire, reprise autorisée : uniquement ports lo
 - Historique : 164 tests passés, 0 ignoré sur la recette antérieure, documentés dans [SPRING_AI_VERIFICATION.md](SPRING_AI_VERIFICATION.md). Sur `9fb92f8`, 24/24 bot, 8/8 MCP et 40/40 Agent ; deux associations persistées vérifiées via le vrai handler avec réponse locale, vrai /status MCP, et endpoint binding Agent ; identité fictive non liée refusée ; empreintes privées inchangées. Les images exactes figurent dans [l’incident d’association](evidence/telegram-association-correction-20261227.md). Ces sondes n’émettent aucun message externe Telegram. Les résultats de recette utilisateur réelle et de bout en bout sur les images ultérieures doivent être documentés séparément.
 
 L'application officielle 13 services, ports 4200/28090 et volumes préexistants n'ont pas été reconfigurés. Aucune publication, aucun remplacement, aucun fournisseur externe ni Discord. Prototype académique local uniquement; NO-GO bancaire public.
+
+## Séquence de recette externe validée (27/12, images finales)
+
+```mermaid
+sequenceDiagram
+  actor U as Client QA (Telegram réel)
+  participant B as Bot unique
+  participant AI as Spring AI / Ollama local
+  participant M as MCP
+  participant C as Credit Service
+  participant P as PostgreSQL + outbox
+  participant K as Kafka
+  participant N as Notification Service
+  participant D as PostgreSQL notifications
+  participant G as Gateway / JWT
+  actor A as Conseiller Angular
+  U->>B: /credit ou demande naturelle
+  B->>AI: mode naturel, identité liée
+  AI->>M: prepare_credit (2678,53 MAD / 30 mois)
+  M-->>B: récapitulatif par agent, pas encore de crédit
+  U->>B: Confirmer explicitement
+  B->>AI: confirmer opération exacte
+  AI->>M: soumission confirmée et idempotente
+  M->>C: identité et grant vérifiés
+  C->>P: crédit PENDING + CREDIT_CREATED atomiques
+  P->>K: publication avec clé référence
+  A->>G: accepter demande Telegram, motif
+  G->>C: rôle CONSEILLER
+  Note over N: Consommateur QA arrêté avant décision
+  C->>P: ACCEPTED + CREDIT_DECIDED atomiques
+  P->>K: événement décision durable
+  Note over D: 0 notification pendant arrêt
+  A->>G: statut et KPI actualisés
+  Note over N: Redémarrage et consommation
+  K->>N: CREDIT_DECIDED
+  N->>D: insertion idempotente par eventId
+  U->>G: GET /api/notifications (JWT)
+  G->>N: uniquement propriétaire authentifié
+  N->>D: filtre ownerKey dérivé du JWT
+  D-->>U: 1 notification acceptée via API Angular
+  K->>N: rejeu identique du même événement
+  N->>D: déduplication, toujours 1 notification
+```
+
+Preuve : [complément de recette Telegram et notifications](FINAL_TELEGRAM_LIVE_ADDENDUM.md). Le mode classique utilise MCP directement, sans Spring AI/Ollama. Pendant l'arrêt du service notifications (pas du bot), une lecture peut répondre HTTP 500 et afficher une erreur locale de chargement ; la reprise et l'actualisation rétablissent HTTP 200. Aucun filtrage par paramètre ownerKey fourni par l'utilisateur ni suppression de données pour tester une liste vide. Les tests contrôlés API et frontend couvrent aussi `200 []` pour un propriétaire sans notification.
