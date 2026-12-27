@@ -69,6 +69,7 @@ async function test(){
     const id=randomUUID().slice(0,8);
     const name='Client de test '+id,email='qa-'+id+'@example.invalid';
     await page.getByRole('button',{name:'Nouveau client',exact:true}).click();
+    await page.getByRole('radio',{name:/Fiche bancaire uniquement/}).check();
     await page.getByLabel('Nom du client',{exact:true}).fill(name);
     await page.getByLabel('Adresse e-mail',{exact:true}).fill(email);
     await page.getByRole('button',{name:'Vérifier la fiche',exact:true}).click();

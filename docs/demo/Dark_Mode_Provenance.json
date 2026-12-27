@@ -1,0 +1,84 @@
+{
+  "note": "New live dark-mode screen capture of the official deployment; authenticated display names preserved. Previously authorized credit requests and outcomes consulted live; no new credit or decision created. Existing Telegram chat rerecorded in dark mode. No audio/subtitles. Assistant information response verified; new credit-preparation timeout, not presented as a pass. Earlier outage/recovery/onboarding full tests remain documented separately; no replay on official deployment.",
+  "segments": [
+    {
+      "source": "new official dark-mode capture",
+      "label": "Accueil et connexion E-Bank",
+      "directory": "capture\\01",
+      "duration": 6.663
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : comptes et espace personnel",
+      "directory": "capture\\02",
+      "duration": 6.2
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : compte Telegram associé",
+      "directory": "capture\\03",
+      "duration": 8.043999999999999
+    },
+    {
+      "label": "Real official Telegram chat in native dark mode",
+      "source": "telegram-dark-raw.mp4",
+      "start": 0.0,
+      "end": 9.5
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : nouvelle demande et récapitulatif sans double dépôt",
+      "directory": "capture\\04",
+      "duration": 11.277000000000001
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : historique des trois demandes réellement enregistrées",
+      "directory": "capture\\05",
+      "duration": 6.29
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Conseiller : pilotage des demandes",
+      "directory": "roles\\capture\\01",
+      "duration": 6.29
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Conseiller : décisions acceptée et refusée réellement conservées",
+      "directory": "roles\\capture\\02",
+      "duration": 6.854
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : notifications de décision personnelles",
+      "directory": "capture\\06",
+      "duration": 7.532
+    },
+    {
+      "label": "Real official Telegram chat in native dark mode",
+      "source": "telegram-dark-raw.mp4",
+      "start": 9.5,
+      "end": 15.5
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Amal : assistant IA informatif",
+      "directory": "capture\\07",
+      "duration": 8.841
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Samir : comptes et notifications isolés",
+      "directory": "roles\\capture\\03",
+      "duration": 8.985999999999999
+    },
+    {
+      "source": "new official dark-mode capture",
+      "label": "Gestionnaire : administration et formulaire onboarding sécurisé",
+      "directory": "roles\\capture\\04",
+      "duration": 14.203999999999997
+    }
+  ],
+  "sha256": "23b726e7be33079215ae7ad9bb6db78e142af5cfe5100748322010ea134f7a77"
+}

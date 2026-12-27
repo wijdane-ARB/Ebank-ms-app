@@ -35,6 +35,31 @@ class GatewayServiceApplicationTests {
         assertThat(matches(route, MockServerHttpRequest.get("/internal/notifications").build())).isFalse();
     }
 
+    @Test void aiRoutesAreExactMethodAndPathAndInternalDenied() {
+        Route chat=routes.getRoutes().filter(r -> r.getId().equals("ai-chat")).blockFirst();
+        Route session=routes.getRoutes().filter(r -> r.getId().equals("ai-session")).blockFirst();
+        assertThat(chat).isNotNull(); assertThat(session).isNotNull();
+        assertThat(chat.getUri().toString()).isEqualTo("lb://AI-AGENT-SERVICE");
+        for(String path: new String[]{"/api/ai/chat","/api/ai/confirm","/api/ai/cancel"})
+            assertThat(matches(chat,MockServerHttpRequest.post(path).build())).isTrue();
+        assertThat(matches(chat,MockServerHttpRequest.get("/api/ai/chat").build())).isFalse();
+        assertThat(matches(chat,MockServerHttpRequest.post("/internal/ai/telegram/chat").build())).isFalse();
+        assertThat(matches(session,MockServerHttpRequest.delete("/api/ai/session?sessionId=demo").build())).isTrue();
+        assertThat(matches(session,MockServerHttpRequest.post("/api/ai/session").build())).isFalse();
+        Route docs=routes.getRoutes().filter(r -> r.getId().equals("ai-openapi")).blockFirst();
+        assertThat(docs).isNotNull();
+        assertThat(matches(docs,MockServerHttpRequest.get("/api/ai/openapi").build())).isTrue();
+        assertThat(matches(docs,MockServerHttpRequest.get("/v3/api-docs").build())).isFalse();
+        WebTestClient client=WebTestClient.bindToApplicationContext(context).apply(springSecurity()).configureClient().build();
+        client.post().uri("/api/ai/chat").exchange().expectStatus().isUnauthorized();
+        client.delete().uri("/api/ai/session").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/api/ai/openapi").exchange().expectStatus().isUnauthorized();
+        WebTestClient auth=client.mutateWith(mockJwt());
+        auth.post().uri("/internal/ai/telegram/chat").exchange().expectStatus().isForbidden();
+        auth.get().uri("/api/ai/chat").exchange().expectStatus().isForbidden();
+        auth.post().uri("/api/ai/other").exchange().expectStatus().isForbidden();
+    }
+
     private boolean matches(Route route, MockServerHttpRequest request) {
         return Boolean.TRUE.equals(reactor.core.publisher.Mono.from(
                 route.getPredicate().apply(MockServerWebExchange.from(request))).block());

@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "PASS all six independently started actual local services on loopback; distinct H2 fixture databases; no Docker/Keycloak/Kafka",
+    "PASS actual JWT-authenticated gateway, real OpenFeign accounts, no public internal AI route",
+    "PASS actual authenticated generated OpenAPI",
+    "LLM chat status=OK duration=60.73s data_keys=['totalBalance', 'currency', 'accountCount'] pending=False",
+    "PASS genuine Spring AI ChatClient/Ollama selected real MCP balance tool; real Customer/Account database result 22950 MAD",
+    "LLM chat status=NEEDS_CONFIRMATION duration=29.77s data_keys=[] pending=True",
+    "PASS actual AI/MCP preparation with exact amount/duration; credit DB unchanged",
+    "PASS cross-customer confirmation denied and explicit cancellation leaves database unchanged",
+    "LLM chat status=NEEDS_CONFIRMATION duration=17.72s data_keys=[] pending=True",
+    "PASS exact explicit confirmation writes one real credit; stable replay, owner isolation verified",
+    "PASS actual advisor-only decision persisted; AI did not make a credit decision",
+    "LLM chat status=OK duration=42.69s data_keys=['pending', 'accepted', 'rejected', 'total'] pending=False",
+    "PASS genuine advisor aggregate tool",
+    "LLM chat status=OK duration=43.56s data_keys=['customerCount', 'accountCount', 'totalBalance', 'currency', 'currentAccounts', 'savingsAccounts'] pending=False",
+    "PASS genuine manager aggregate tool",
+    "PASS clear session invalidates historical confirmation",
+    "HOST LIVE VERIFIED; JWT issuer is fictional, H2 instead of production DB, Kafka/notifications/Keycloak/Telegram network and Angular browser not covered in this run.",
+    "PASS persisted H2 outbox creation and decision event aggregates (broker not executed)"
+  ],
+  "scope": "actual services/real local model and MCP; fictional JWT issuer and H2; no Docker Kafka or Telegram network"
+}

@@ -1,0 +1,24 @@
+Actual candidate MCP dependency outage:
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+READOUT chat: UNAVAILABLE; elapsedMs=28525; structured=false; pending=false
+PASS real controlled dependency outage produced degraded assistant and ordinary banking remained available
+PASS CASE outage
+Provider outage initial transient gateway HTTP503 after agent restart; read-only route readiness added. Retest actual Ollama-unreachable endpoint:
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+PASS authenticated AI route ready after 12 read-only probe(s)
+READOUT chat: OFFLINE; elapsedMs=2459; structured=false; pending=false
+PASS real controlled dependency outage produced degraded assistant and ordinary banking remained available
+PASS CASE outage
+Restored agent healthy; shared host Ollama never stopped.
+Real fresh disposable PostgreSQL tests:
+pg-migration-test.log
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 24.42 s -- in ma.enset.security.credit.PostgreSqlMigrationTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+pg-notification-test.log
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.30 s -- in ma.enset.security.notification.PostgreSqlNotificationTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+Temporary database container auto-removed; no persistent volume existed. No official or QA data touched.

@@ -1,0 +1,73 @@
+# Optional AI extension: apply AFTER docker-compose.yml and compose.hardening.yml.
+# No new published port, volume, database, or dependency of the existing banking stack.
+services:
+  customer:
+    networks: [ai-banking]
+  ebank-service:
+    networks: [ai-banking]
+  notification-service:
+    networks: [ai-banking]
+  keycloak:
+    networks: [ai-banking]
+  credit-service:
+    environment:
+      EBANK_AI_TELEGRAM_KEY: ${EBANK_AI_TELEGRAM_KEY:-}
+  mcp-server:
+    networks: [ai-banking]
+    environment:
+      MCP_AI_SECRET: ${MCP_AI_SECRET:-}
+      MCP_AI_CONFIRM_SECRET: ${MCP_AI_CONFIRM_SECRET:-}
+      EBANK_AI_TELEGRAM_KEY: ${EBANK_AI_TELEGRAM_KEY:-}
+      EBANK_ACCOUNT_BASE_URL: http://ebank-service:8057
+      EBANK_CUSTOMER_BASE_URL: http://customer:8056
+      EBANK_NOTIFICATION_BASE_URL: http://notification-service:8059
+      EBANK_ISSUER: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}/realms/ebank-realm
+      EBANK_JWKS: http://keycloak:8080/realms/ebank-realm/protocol/openid-connect/certs
+  telegram-bot:
+    environment:
+      AI_AGENT_BASE_URL: http://ai-agent-service:8065
+      EBANK_AI_TELEGRAM_ENABLED: ${EBANK_AI_TELEGRAM_ENABLED:-false}
+      EBANK_AI_BOT_KEY: ${EBANK_AI_BOT_KEY:-}
+  ai-agent-service:
+    build:
+      context: ./ai-agent-service
+      args:
+        MAVEN_PROFILE: ${EBANK_AI_MAVEN_PROFILE:-}
+    environment:
+      SERVER_PORT: 8065
+      EBANK_ISSUER: ${EBANK_KEYCLOAK_URL:-http://localhost:18089}/realms/ebank-realm
+      EBANK_JWKS: http://keycloak:8080/realms/ebank-realm/protocol/openid-connect/certs
+      EUREKA_URL: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      EUREKA_INSTANCE_HOSTNAME: ai-agent-service
+      EBANK_AI_ENABLED: ${EBANK_AI_ENABLED:-false}
+      EBANK_AI_PROVIDER: ${EBANK_AI_PROVIDER:-ollama}
+      EBANK_AI_MODEL: ${EBANK_AI_MODEL:-qwen2.5:7b}
+      EBANK_OLLAMA_URL: ${EBANK_OLLAMA_URL:-http://host.docker.internal:11434}
+      EBANK_AI_EXTERNAL_AUTHORIZED: ${EBANK_AI_EXTERNAL_AUTHORIZED:-false}
+      EBANK_OPENAI_KEY: ${EBANK_OPENAI_KEY:-}
+      EBANK_OPENAI_MODEL: ${EBANK_OPENAI_MODEL:-gpt-4o-mini}
+      EBANK_AI_MCP_URL: http://mcp-server:8062/ai-mcp
+      MCP_AI_SECRET: ${MCP_AI_SECRET:-}
+      MCP_AI_CONFIRM_SECRET: ${MCP_AI_CONFIRM_SECRET:-}
+      EBANK_AI_BOT_KEY: ${EBANK_AI_BOT_KEY:-}
+      EBANK_AI_TIMEOUT_SECONDS: ${EBANK_AI_TIMEOUT_SECONDS:-90}
+      EBANK_AI_MCP_TIMEOUT_SECONDS: ${EBANK_AI_MCP_TIMEOUT_SECONDS:-8}
+      EBANK_AI_SESSION_TTL_SECONDS: ${EBANK_AI_SESSION_TTL_SECONDS:-600}
+      EBANK_AI_CONFIRM_TTL_SECONDS: ${EBANK_AI_CONFIRM_TTL_SECONDS:-180}
+    networks: [services, mcp-plane, ai-egress]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${EBANK_AI_MEMORY_LIMIT:-1024m}
+    depends_on:
+      discovery: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8065; printf \"GET /actuator/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+networks:
+  ai-banking:
+    internal: true
+  ai-egress: {}

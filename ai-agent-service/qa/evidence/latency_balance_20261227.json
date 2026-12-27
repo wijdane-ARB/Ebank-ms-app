@@ -1,0 +1,26 @@
+{
+  "environment": "genuine Spring AI/Ollama/MCP; fictional downstream fixture",
+  "model": "qwen2.5:7b",
+  "trials": [
+    {
+      "trial": 1,
+      "residency_before": "cold-observed",
+      "latency_seconds": 69.136,
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "residency_before": "warm",
+      "latency_seconds": 7.693,
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "residency_before": "warm",
+      "latency_seconds": 7.58,
+      "pass": true
+    }
+  ],
+  "no_new_credit_writes": true,
+  "warm_median_seconds": 7.6365
+}

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service, notification-service]
+        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service, notification-service, ai-agent-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -84,7 +84,9 @@ jobs:
           name: python-runtime-dependencies
           path: python-runtime-dependencies.json
       - name: Bot / MCP tests (fictional identities; no real Telegram token)
-        run: python -m unittest discover -s telegram-bot -p 'test*.py' -v
+        run: |
+          python -m unittest discover -s telegram-bot -p 'test*.py' -v
+          python -m unittest discover -s mcp-server -p 'test*.py' -v
 
   frontend:
     runs-on: ubuntu-24.04
@@ -100,7 +102,7 @@ jobs:
           cache-dependency-path: ebank-angular/package-lock.json
       - run: npm ci
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test qa/pending-credit-intent.test.mjs qa/session-expiry.test.mjs qa/date-time.test.cjs qa/notifications.test.mjs
+      - run: node --experimental-strip-types --test qa/*.test.mjs qa/*.test.cjs
       - run: npm run build
       - name: Full dependency advisory inventory (including build tools)
         shell: bash
@@ -143,5 +145,115 @@ jobs:
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f compose.hardening.yml config --quiet
           docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml -f compose.ai.yml config --quiet
           EBANK_KEYCLOAK_URL=https://identity.example.invalid EBANK_FRONTEND_ORIGIN=https://bank.example.invalid \
             docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.production-candidate.yml config --quiet
+
+      - name: Validate full Spring AI QA and dedicated Telegram overlay
+        shell: bash
+        env:
+          EBANK_WEB_PORT: '14500'
+          EBANK_KEYCLOAK_PORT: '28500'
+          EBANK_FRONTEND_ORIGIN: http://localhost:14500
+          EBANK_KEYCLOAK_URL: http://localhost:28500
+          EBANK_ONBOARDING_ENABLED: 'true'
+          EBANK_ONBOARDING_CLIENT_SECRET: CI-fictional-onboarding-secret-000011112222
+          EBANK_AI_ENABLED: 'true'
+          EBANK_AI_PROVIDER: ollama
+          EBANK_AI_TELEGRAM_ENABLED: 'true'
+          EBANK_AI_EXTERNAL_AUTHORIZED: 'false'
+          EBANK_OPENAI_KEY: ''
+          MCP_AI_SECRET: CI-fictional-ai-mcp-secret-1111222233334444
+          MCP_AI_CONFIRM_SECRET: CI-fictional-ai-confirm-secret-222233334444
+          EBANK_AI_BOT_KEY: CI-fictional-ai-bot-key-3333444455556666
+          EBANK_AI_TELEGRAM_KEY: CI-fictional-ai-telegram-key-444455556666
+          # Prove the QA baseline blanks even an explicitly supplied token.
+          TELEGRAM_BOT_TOKEN: CI-fictional-baseline-token-must-be-blanked
+          EBANK_QA_TELEGRAM_BOT_USERNAME: CI_Fictional_QA_bot
+          EBANK_QA_TELEGRAM_BOT_TOKEN: '000000000:CI_FICTIONAL_NOT_A_REAL_TELEGRAM_TOKEN'
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf -- "$tmp"' EXIT
+          touch "$tmp/empty.env"
+          # Render only. Never start containers, reach a model, or call Telegram.
+          qa=(--env-file "$tmp/empty.env" -p ebank-spring-ai-qa
+              -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml
+              -f compose.ai.yml -f compose.ai.qa.yml)
+          docker compose "${qa[@]}" config --quiet
+          docker compose "${qa[@]}" config --format json > "$tmp/baseline.json"
+          live=("${qa[@]}" -f compose.ai.telegram.qa.yml)
+          # The optional live-only overlay must fail without its dedicated token.
+          if EBANK_QA_TELEGRAM_BOT_TOKEN= docker compose "${live[@]}" config --quiet >/dev/null 2>&1; then
+            echo 'Live Telegram overlay incorrectly accepts a missing dedicated QA token'
+            exit 1
+          fi
+          if EBANK_QA_TELEGRAM_BOT_USERNAME= docker compose "${live[@]}" config --quiet >/dev/null 2>&1; then
+            echo 'Live Telegram overlay incorrectly accepts a missing dedicated QA username'
+            exit 1
+          fi
+          docker compose "${live[@]}" config --quiet
+          docker compose "${live[@]}" config --format json > "$tmp/live.json"
+          python3 - "$tmp/baseline.json" "$tmp/live.json" <<'PY'
+          import json, os, sys
+
+          with open(sys.argv[1], encoding="utf-8") as f:
+              baseline = json.load(f)
+          with open(sys.argv[2], encoding="utf-8") as f:
+              live = json.load(f)
+          project = "ebank-spring-ai-qa"
+          private_keys = ("EBANK_BOT_KEY", "EBANK_MCP_KEY", "MCP_BOT_SECRET",
+                          "MCP_AI_SECRET", "MCP_AI_CONFIRM_SECRET",
+                          "EBANK_AI_BOT_KEY", "EBANK_AI_TELEGRAM_KEY",
+                          "EBANK_ONBOARDING_CLIENT_SECRET")
+          assert all(len(os.environ[k]) >= 32 for k in private_keys)
+          assert len({os.environ[k] for k in private_keys}) == len(private_keys)
+          for config in (baseline, live):
+              assert config["name"] == project
+              services = config["services"]
+              assert len(services) == 15
+              assert set(config["volumes"]) == {
+                  "keycloak-data", "customer-data", "accounts-data", "credit-db",
+                  "kafka-data", "notification-db"}
+              assert all(v["name"] == f"{project}_{name}" and not v.get("external")
+                         for name, v in config["volumes"].items())
+              for name, service in services.items():
+                  ports = service.get("ports", [])
+                  if name in ("angular", "keycloak"):
+                      expected = {"angular": "14500", "keycloak": "28500"}[name]
+                      assert len(ports) == 1
+                      assert ports[0]["host_ip"] == "127.0.0.1"
+                      assert str(ports[0]["published"]) == expected
+                  else:
+                      assert not ports
+              ai = services["ai-agent-service"]["environment"]
+              mcp = services["mcp-server"]["environment"]
+              credit = services["credit-service"]["environment"]
+              bot = services["telegram-bot"]["environment"]
+              assert ai["EBANK_AI_ENABLED"] == "true"
+              assert ai["EBANK_AI_PROVIDER"] == "ollama"
+              assert ai["EBANK_AI_EXTERNAL_AUTHORIZED"] == "false"
+              assert not ai["EBANK_OPENAI_KEY"]
+              assert ai["EBANK_ISSUER"] == "http://localhost:28500/realms/ebank-realm"
+              assert ai["EBANK_AI_MCP_URL"] == "http://mcp-server:8062/ai-mcp"
+              assert services["keycloak"]["environment"]["KC_HOSTNAME"] == "http://localhost:28500"
+              assert credit["EBANK_FRONTEND_ORIGIN"] == "http://localhost:14500"
+              assert config["networks"]["mcp-plane"]["internal"]
+              assert config["networks"]["ai-banking"]["internal"]
+              # Compose may prune the unused egress network in the offline baseline.
+              for key in ("MCP_AI_SECRET", "MCP_AI_CONFIRM_SECRET"):
+                  assert ai[key] == mcp[key] == os.environ[key]
+              assert ai["EBANK_AI_BOT_KEY"] == bot["EBANK_AI_BOT_KEY"] == os.environ["EBANK_AI_BOT_KEY"]
+              assert credit["EBANK_AI_TELEGRAM_KEY"] == mcp["EBANK_AI_TELEGRAM_KEY"] == os.environ["EBANK_AI_TELEGRAM_KEY"]
+          offline_bot = baseline["services"]["telegram-bot"]
+          assert not offline_bot["environment"]["TELEGRAM_BOT_TOKEN"]
+          assert set(offline_bot["networks"]) == {"mcp-plane"}
+          assert all("telegram-egress" not in svc.get("networks", {}) for svc in baseline["services"].values())
+          assert not live["networks"]["telegram-egress"].get("internal", False)
+          live_bot = live["services"]["telegram-bot"]
+          assert live_bot["environment"]["TELEGRAM_BOT_TOKEN"] == os.environ["EBANK_QA_TELEGRAM_BOT_TOKEN"]
+          assert live_bot["environment"]["EBANK_AI_TELEGRAM_ENABLED"] == "true"
+          assert set(live_bot["networks"]) == {"mcp-plane", "telegram-egress"}
+          assert live["services"]["credit-service"]["environment"]["EBANK_TELEGRAM_BOT_USERNAME"] == os.environ["EBANK_QA_TELEGRAM_BOT_USERNAME"]
+          print("PASS exact isolated AI Compose baseline and dedicated Telegram overlay (fictional config only).")
+          PY

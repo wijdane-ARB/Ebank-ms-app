@@ -9,6 +9,12 @@
 @if (error()) {<p class="message error" role="alert">{{error()}}</p>}
 @if (message()) {<p class="message success" role="status">{{message()}}</p>}
 
+@if (retryLocked() && !sending()) {
+  <div class="message" role="status">
+    <strong>Opération à reprendre.</strong> Vérifiez le statut actualisé avant toute nouvelle inscription.
+    <div class="actions"><button type="button" class="button secondary small" (click)="closeForms()">Abandonner la reprise</button></div>
+  </div>
+}
 @if (ready()) {
   <section class="admin-summary" aria-label="Indicateurs de gestion">
     <article class="panel admin-balance">
@@ -39,20 +45,46 @@
   <section class="panel admin-directory" aria-labelledby="directory-title">
     <div class="section-title">
       <div><h2 id="directory-title">Répertoire des clients</h2><p class="muted">Recherchez et sélectionnez une fiche bancaire.</p></div>
-      <button type="button" class="button" (click)="openCustomer()" [disabled]="sending()">Nouveau client</button>
+      <button type="button" class="button" (click)="openCustomer()" [disabled]="sending() || retryLocked()">Nouveau client</button>
     </div>
     @if (createCustomer()) {
+
       <form (ngSubmit)="reviewCustomer()" class="admin-form" novalidate>
         <h3>Créer une fiche bancaire</h3>
-        <p class="muted">Cette opération n'inscrit pas le client dans Keycloak et ne lui donne aucun accès au portail. L'association d'identité relève d'un processus séparé et vérifié.</p>
+        <fieldset class="admin-access-options">
+          <legend>Mode d’inscription</legend>
+          <label class="admin-access-option"><input type="radio" name="registrationMode" [value]="true" [ngModel]="digitalMode" (ngModelChange)="changeDigitalMode($event)" [disabled]="retryLocked()"><span><strong>Inscription complète</strong><small>Créer la fiche bancaire et un accès sécurisé au portail client.</small></span></label>
+          <label class="admin-access-option"><input type="radio" name="registrationMode" [value]="false" [ngModel]="digitalMode" (ngModelChange)="changeDigitalMode($event)" [disabled]="retryLocked()"><span><strong>Fiche bancaire uniquement</strong><small>Sans accès de connexion. L’activation pourra être faite ultérieurement.</small></span></label>
+        </fieldset>
         @if (validation()) {<p class="message error" role="alert">{{validation()}}</p>}
         <div class="grid-two">
-          <div class="field"><label for="admin-name">Nom du client</label><input id="admin-name" name="clientName" maxlength="120" autocomplete="off" [(ngModel)]="newName" required></div>
-          <div class="field"><label for="admin-email">Adresse e-mail</label><input id="admin-email" name="clientEmail" type="email" maxlength="254" autocomplete="off" [(ngModel)]="newEmail" required></div>
+          <div class="field"><label for="admin-name">Nom du client</label><input id="admin-name" name="clientName" maxlength="120" autocomplete="off" [(ngModel)]="newName" [readonly]="retryLocked()" required></div>
+          <div class="field"><label for="admin-email">Adresse e-mail</label><input id="admin-email" name="clientEmail" type="email" maxlength="254" autocomplete="off" [(ngModel)]="newEmail" [readonly]="retryLocked()" required></div>
         </div>
-        <div class="actions"><button type="submit" class="button" [disabled]="sending()">Vérifier la fiche</button><button type="button" class="button secondary" (click)="closeForms()">Annuler</button></div>
+        @if (digitalMode) {
+
+          <div class="admin-credential-fields">
+            <div class="field"><label for="digital-username">Identifiant de connexion</label>
+              <input id="digital-username" name="digitalUsername" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" [(ngModel)]="username" [readonly]="retryLocked()" required aria-describedby="username-help">
+              <small id="username-help">3 à 64 caractères : minuscules, chiffres, points, tirets, underscores. Commencer par une lettre ou un chiffre.</small>
+            </div>
+            <div class="field">
+              <label for="digital-password">Mot de passe temporaire</label>
+              <div class="secret-input"><input id="digital-password" name="temporaryPassword" [type]="revealSecret() ? 'text' : 'password'" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="128" [ngModel]="temporaryPassword" (ngModelChange)="changePassword($event)" [readonly]="retryLocked()" required aria-describedby="password-help">
+                <button type="button" class="button secondary small" (click)="toggleSecret()" [disabled]="!temporaryPassword || (revealedOnce() && !revealSecret())">{{revealSecret() ? 'Masquer' : 'Afficher une fois'}}</button>
+              </div>
+              <small id="password-help">16 à 128 caractères visibles, sans espace, avec majuscule, minuscule, chiffre et symbole. Le client devra changer ce mot de passe à sa première connexion.</small>
+              <div><button type="button" class="button secondary small" (click)="generatePassword()" [disabled]="retryLocked()">Générer un mot de passe sécurisé</button></div>
+            </div>
+          </div>
+          <p class="admin-security-note"><strong>Transmission sécurisée requise.</strong> Remettez les identifiants au client par un canal sécurisé en dehors de l’application. Le mot de passe n’est jamais affiché dans le récapitulatif, ni conservé après la réussite, l’abandon ou la fermeture de cette page.</p>
+          @if (retryLocked()) {<p class="message" role="status">Activation à reprendre : les informations et le mot de passe initial de cette opération sont conservés uniquement en mémoire. N’ouvrez pas une nouvelle fiche pour le même client.</p>}
+
+        }
+        <div class="actions"><button type="submit" class="button" [disabled]="sending() || (digitalMode && !digitalReady())">{{retryLocked()?'Reprendre l’inscription':'Vérifier la fiche'}}</button><button type="button" class="button secondary" (click)="closeForms()" [disabled]="sending()">Annuler</button></div>
       </form>
     }
+    @if (digitalError()) {<p class="message error" role="alert">{{digitalError()}}</p>}
     <div class="admin-filters">
       <div class="field"><label for="customer-search">Rechercher un client</label><input id="customer-search" type="search" maxlength="254" placeholder="Nom, e-mail ou numéro" [ngModel]="query()" (ngModelChange)="setQuery($event)"></div>
       <div class="field"><label for="account-filter">Type de portefeuille</label><select id="account-filter" [ngModel]="filter()" (ngModelChange)="setFilter($event)">
@@ -66,14 +98,14 @@
     @else {
       <div class="table-scroll" tabindex="0" role="region" aria-label="Liste des clients">
         <table class="responsive-table" role="table">
-          <thead role="rowgroup"><tr role="row"><th scope="col">Client</th><th scope="col">Identifiant</th><th scope="col">Comptes</th><th scope="col">Solde total</th><th scope="col"><span class="admin-visually-hidden">Actions</span></th></tr></thead>
+          <thead role="rowgroup"><tr role="row"><th scope="col">Client</th><th scope="col">Identifiant</th><th scope="col">Comptes</th><th scope="col">Solde total</th><th scope="col">Accès en ligne</th><th scope="col"><span class="admin-visually-hidden">Actions</span></th></tr></thead>
           <tbody role="rowgroup">@for (client of pageRows();track client.id) {
             <tr role="row" [class.admin-selected]="selectedId()===client.id">
               <th scope="row" role="rowheader"><div class="admin-client"><span class="admin-avatar" aria-hidden="true">{{client.name.slice(0,1).toUpperCase()}}</span><span><strong>{{client.name}}</strong><small>{{client.email}}</small></span></div></th>
               <td role="cell" data-label="Identifiant">#{{client.id}}</td>
               <td role="cell" data-label="Comptes">{{countFor(client.id)}}</td>
-              <td role="cell" data-label="Solde total">{{balanceFor(client.id)}}</td>
-              <td role="cell" data-label="Action"><button type="button" class="button secondary small" [disabled]="sending()" [attr.aria-label]="'Ouvrir la fiche de '+client.name" (click)="choose(client.id)">Voir la fiche</button></td>
+              <td role="cell" data-label="Solde total">{{balanceFor(client.id)}}</td><td role="cell" data-label="Accès en ligne"><span [class]="statusClass(statusFor(client.id))">{{statusLabel(statusFor(client.id))}}</span></td>
+              <td role="cell" data-label="Action"><button type="button" class="button secondary small" [disabled]="sending() || retryLocked()" [attr.aria-label]="'Ouvrir la fiche de '+client.name" (click)="choose(client.id)">Voir la fiche</button></td>
             </tr>
           }</tbody>
         </table>
@@ -90,10 +122,49 @@
     <section class="panel admin-detail" aria-labelledby="detail-title">
       <div class="section-title">
         <div><p class="eyebrow">Client #{{client.id}}</p><h2 id="detail-title">Fiche client</h2><p class="muted">{{client.name}} · {{client.email}}</p></div>
-        <button type="button" class="button" (click)="openAccount()" [disabled]="sending()">Nouveau compte</button>
+        <button type="button" class="button" (click)="openAccount()" [disabled]="sending() || retryLocked()">Nouveau compte</button>
       </div>
       <dl class="admin-detail-grid"><div><dt>Nombre de comptes</dt><dd>{{selectedAccounts().length}}</dd></div>
         <div><dt>Solde du portefeuille</dt><dd>{{selectedTotal()}}</dd></div></dl>
+
+      <section class="admin-digital" aria-labelledby="admin-digital-title">
+        <div class="section-title">
+          <div><h3 id="admin-digital-title">Accès en ligne</h3><p class="muted">Identité de connexion au portail client (distincte du compte bancaire).</p></div>
+          <span [class]="statusClass(selectedAccess())" data-testid="selected-digital-status">{{statusLabel(selectedAccess())}}</span>
+        </div>
+        @if (selectedAccess()?.username; as name){<p class="muted">Identifiant de connexion : <strong>{{name}}</strong></p>}
+        @if (selectedAccess()?.status==='ACTIVE' && !selectedAccess()?.username){<p class="muted">Identité déjà associée ; identifiant non renseigné dans ce répertoire.</p>}
+        @if (selectedCanActivate() && !createAccess()) {
+          <button type="button" class="button secondary" [disabled]="sending() || retryLocked()" (click)="openAccess()">{{selectedAccess()?.status==='NOT_PROVISIONED'?'Activer l’accès en ligne':'Reprendre l’activation'}}</button>
+        }
+        @if (createAccess() && selectedCanActivate()) {
+          <form (ngSubmit)="reviewAccess()" class="admin-form" novalidate>
+            <h3>Activation du portail client</h3>
+            <p class="muted">Cette opération crée uniquement une identité client liée à la fiche #{{client.id}}.</p>
+            @if (reservedUsername()) {<p class="message" role="status">Identifiant déjà réservé : reprenez avec le mot de passe temporaire initial. Ne générez pas un nouveau mot de passe pour une opération en attente.</p>}
+            @if (validation()) {<p class="message error" role="alert">{{validation()}}</p>}
+
+          <div class="admin-credential-fields">
+            <div class="field"><label for="digital-username">Identifiant de connexion</label>
+              <input id="digital-username" name="digitalUsername" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" [(ngModel)]="username" [readonly]="retryLocked() || reservedUsername()" required aria-describedby="username-help">
+              <small id="username-help">3 à 64 caractères : minuscules, chiffres, points, tirets, underscores. Commencer par une lettre ou un chiffre.</small>
+            </div>
+            <div class="field">
+              <label for="digital-password">Mot de passe temporaire</label>
+              <div class="secret-input"><input id="digital-password" name="temporaryPassword" [type]="revealSecret() ? 'text' : 'password'" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="128" [ngModel]="temporaryPassword" (ngModelChange)="changePassword($event)" [readonly]="retryLocked()" required aria-describedby="password-help">
+                <button type="button" class="button secondary small" (click)="toggleSecret()" [disabled]="!temporaryPassword || (revealedOnce() && !revealSecret())">{{revealSecret() ? 'Masquer' : 'Afficher une fois'}}</button>
+              </div>
+              <small id="password-help">16 à 128 caractères visibles, sans espace, avec majuscule, minuscule, chiffre et symbole. Le client devra changer ce mot de passe à sa première connexion.</small>
+              <div><button type="button" class="button secondary small" (click)="generatePassword()" [disabled]="retryLocked() || selectedAccess()?.status!=='NOT_PROVISIONED'">Générer un mot de passe sécurisé</button></div>
+            </div>
+          </div>
+          <p class="admin-security-note"><strong>Transmission sécurisée requise.</strong> Remettez les identifiants au client par un canal sécurisé en dehors de l’application. Le mot de passe n’est jamais affiché dans le récapitulatif, ni conservé après la réussite, l’abandon ou la fermeture de cette page.</p>
+          @if (retryLocked()) {<p class="message" role="status">Activation à reprendre : les informations et le mot de passe initial de cette opération sont conservés uniquement en mémoire. N’ouvrez pas une nouvelle fiche pour le même client.</p>}
+
+            <div class="actions"><button type="submit" class="button" [disabled]="sending()">{{retryLocked()?'Réessayer l’activation':'Vérifier l’activation'}}</button><button type="button" class="button secondary" (click)="closeForms()" [disabled]="sending()">Annuler</button></div>
+          </form>
+        }
+      </section>
       @if (createAccount()) {
         <form (ngSubmit)="reviewAccount()" class="admin-form" novalidate>
           <h3>Créer un compte bancaire</h3><p class="muted">Le nouveau compte sera rattaché uniquement à {{client.name}} (client #{{client.id}}).</p>
@@ -128,13 +199,22 @@
 
 <dialog #reviewDialog class="admin-dialog" aria-labelledby="review-title" (cancel)="closeReview($event)">
   <h2 id="review-title">Confirmer la création</h2>
+
   @if (review(); as item) {
     @if (item.kind === 'customer') {
-      <p class="muted">Vérifiez les informations de la nouvelle fiche. Aucun compte de connexion n'est créé.</p>
+      <p class="muted">Vérifiez les informations de la nouvelle fiche. Aucun compte de connexion n’est créé.</p>
       <dl class="summary"><div><dt>Nom</dt><dd>{{item.draft.name}}</dd></div><div><dt>E-mail</dt><dd>{{item.draft.email}}</dd></div></dl>
-    } @else {
-      <p class="muted">Vérifiez le titulaire et le solde d'ouverture.</p>
+    } @else if (item.kind==='account') {
+      <p class="muted">Vérifiez le titulaire et le solde d’ouverture.</p>
       <dl class="summary"><div><dt>Client</dt><dd>{{item.customerName}} (#{{item.draft.customerId}})</dd></div><div><dt>Type de compte</dt><dd>{{accountLabel(item.draft.type)}}</dd></div><div><dt>Solde initial</dt><dd>{{money(item.draft.balance)}}</dd></div></dl>
+    } @else if (item.kind==='onboarding') {
+      <p class="muted">Une fiche bancaire et une identité d’accès en ligne seront créées pour ce client.</p>
+      <dl class="summary"><div><dt>Nom</dt><dd>{{item.intent.name}}</dd></div><div><dt>E-mail</dt><dd>{{item.intent.email}}</dd></div><div><dt>Identifiant</dt><dd>{{item.intent.username}}</dd></div></dl>
+      <p class="muted">Remettez le mot de passe temporaire au client par un canal sécurisé. Il n’apparaît pas ici.</p>
+    } @else {
+      <p class="muted">Vérifiez l’identité de connexion à créer pour cette fiche bancaire existante.</p>
+      <dl class="summary"><div><dt>Client</dt><dd>{{item.customerName}} (#{{item.customerId}})</dd></div><div><dt>Identifiant</dt><dd>{{item.username}}</dd></div></dl>
+      <p class="muted">Le client devra changer son mot de passe temporaire lors de sa première connexion.</p>
     }
   }
   <div class="actions"><button type="button" class="button secondary" autofocus [disabled]="sending()" (click)="closeReview()">Annuler</button><button type="button" class="button" [disabled]="sending() || !review()" (click)="confirm()">{{sending() ? 'Création en cours…' : 'Confirmer la création'}}</button></div>

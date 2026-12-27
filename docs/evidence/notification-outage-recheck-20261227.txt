@@ -1,0 +1,12 @@
+PASS samir HTTP200 actual notification count=1 owner-scoped=1 matching-credit=1 total-credits=2 selected-target=0
+PASS amal HTTP200 actual notification count=5 owner-scoped=5 matching-credit=5 total-credits=10 selected-target=1
+PASS both actual browser refresh HTTP200 no error
+PASS samir/amal spoofed ownerKey ignored, identical own list; anonymous status=401
+PASS fictional Spring MockMvc owner-isolation / empty list HTTP200 [] (4 tests, 0 fail)
+PASS frontend NotificationFeed [] success, failed refresh, retry and isolation (7 tests, 0 fail)
+PASS real QA notification service stopped; Samir refresh HTTP 500 reproduced exact reported error
+PASS samir after actual restart HTTP200, unchanged own list, UI error cleared
+PASS amal after actual restart HTTP200, unchanged own list, UI error cleared
+PASS notification database fingerprint unchanged, official app HTTP200
+PASS final DB read: cancellation-specific amount has 0 credits (external cancellation not yet confirmed); accepted Telegram credit and notification each unique; consumer healthy
+PASS silent video decoded 3056 frames 203.733333 s; 34 real browser scenes; no audio or subtitle; no recording of external Telegram chat

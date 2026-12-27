@@ -103,4 +103,20 @@ def create_app(*, bot_secret=None, credit_key=None, credit_url=None, transport=N
     return application
 
 
-app = create_app()
+try:
+    from ai_mcp import combine_apps, create_ai_app
+except ModuleNotFoundError as exc:
+    # Legacy regression tests load this file with spec_from_file_location,
+    # without adding its directory to sys.path. Load only our exact sibling.
+    if exc.name != "ai_mcp":
+        raise
+    import importlib.util
+    import sys
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("_ebank_ai_mcp", Path(__file__).with_name("ai_mcp.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    combine_apps, create_ai_app = module.combine_apps, module.create_ai_app
+
+app = combine_apps(create_app(), create_ai_app())

@@ -1,0 +1,33 @@
+Executed 2026-12-27 UTC, isolated fictional QA ebank-spring-ai-qa.
+Onboarding regression (initial persistence read failed transient HTTP 503; see successful read-only retest below):
+PASS exact disposable project, ports, images, volumes, no Telegram egress credentials
+PASS onboarding service token cannot access the business API (audience rejected)
+Onboarding HTTP 201
+PASS gestionnaire dashboard creates real identity and banking record
+PASS same request idempotent; duplicate username/conflicting request rejected; input injection and unauthorized access blocked; existing Amal preserved
+PASS real bank account creation from management dashboard
+PASS mandatory Keycloak password change, CLIENT-only role, issuer/sub linked to correct account, isolation both directions
+PASS new customer Angular credit, advisor acceptance, actual Kafka notification and owner isolation
+PASS actual two-step backend Telegram link using fictional QA Telegram ID; external bot not exercised
+PASS new linked identity can submit through real internal MCP; repeated grant returns same reference
+Activation HTTP 201
+PASS existing unlinked customer receives actual CLIENT identity through dashboard without duplicate banking record
+PASS actual QA IdP outage, bounded failure, restart and idempotent recovery
+FAIL stage: persistence restart (Error) GET /api/accounts HTTP 503; expected 200
+Read-only H2 restart retest:
+PASS all banking customers, linked identities, accounts and two owner snapshots identical after scoped restart
+PASS canonical SHA-256 unchanged; customers=5 accounts=5; no writes
+AI-confirmed Kafka / PostgreSQL restoration:
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Genuine Spring AI preparation: exact amount/duration, zero writes before confirmation
+PASS Explicit confirmation and replay produce exactly one credit
+PASS Broker stopped: credit committed and outbox event pending
+PASS Broker recovery: creation published with reference key
+PASS Consumer stopped: decision persisted and Kafka event durable, zero notifications
+PASS Owner notification recovered; other customer cannot read it
+PASS Exact replay on broker, group lag zero, one notification in DB/API/UI
+PASS Notification DB and service restarted, fingerprint unchanged
+PASS Credit PostgreSQL and service restarted, same canonical fingerprint and accepted reference
+MCP nonempty real read: Keycloak Authorization Code + PKCE HTTP200/302/200; notification private API HTTP200 count1, fields reference,status,channel,occurredAt strings; ACCEPTED 1, ANGULAR 1; actual MCP tools/call HTTP200 ok=true, count1, exact allowlisted equality true. Empty and nonempty both passed.
+Final agent exact image SHA:
+sha256:d73be9ca9deab14aaa366cdd14974dc58596941060548d960771d84adecefd58

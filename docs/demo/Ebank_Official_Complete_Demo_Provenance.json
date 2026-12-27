@@ -1,0 +1,158 @@
+{
+  "note": "Official screen capture and original Telegram conversation history, live status request; supplemental actual isolated test footage from earlier validated release. Loading waits shortened. No synthesized or reconstructed banking result. Official manager customer list privacy-masked. No audio or subtitles.",
+  "official_transactions": {
+    "classic": {
+      "ref": "CR-51727E79-9969-4E9A-971E-B104B9A88DBD",
+      "amount": 6825.47,
+      "months": 12,
+      "status": "PENDING"
+    },
+    "ai": {
+      "ref": "CR-1FDC21F8-5A78-4D5E-88FC-423AB037A612",
+      "amount": 9348.26,
+      "months": 24,
+      "status": "ACCEPTED"
+    },
+    "angular": {
+      "ref": "CR-C4C205F3-D6D9-4763-978A-57A74AF2E1E4",
+      "amount": 12450.18,
+      "months": 24,
+      "status": "REJECTED"
+    },
+    "notifications": {
+      "ai": 1,
+      "angular": 1
+    },
+    "sameOwner": true,
+    "otherOwnerDenied": true,
+    "official": true
+  },
+  "segments": [
+    {
+      "source": "official browser actual capture",
+      "scene": "01",
+      "label": "Accueil et connexion E-Bank",
+      "seconds": 3.8499999999999996
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "02",
+      "label": "Espace client, comptes et notifications",
+      "seconds": 4.708
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "03",
+      "label": "Association Telegram déjà existante",
+      "seconds": 5.0520000000000005
+    },
+    {
+      "source": "telegram-official-status-region-raw.mp4",
+      "start": 11.0,
+      "end": 20.7,
+      "label": "Official Telegram: review actual classic and AI submissions"
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "04",
+      "label": "Dépôt Angular 12 450,18 MAD / 24 mois",
+      "seconds": 6.935
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "05",
+      "label": "Historique : Angular et Telegram, même propriétaire",
+      "seconds": 3.95
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "06",
+      "label": "Conseiller : indicateurs et canaux",
+      "seconds": 3.95
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "07",
+      "label": "Acceptation de la demande IA Telegram",
+      "seconds": 5.573
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "08",
+      "label": "Refus motivé de la demande Angular",
+      "seconds": 4.556
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "09",
+      "label": "Notifications de décision remises au client",
+      "seconds": 4.636
+    },
+    {
+      "source": "telegram-official-status-region-raw.mp4",
+      "start": 21.0,
+      "end": 29.95,
+      "label": "Official Telegram: actual live status query"
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "10",
+      "label": "Second client : comptes et isolation",
+      "seconds": 5.644000000000001
+    },
+    {
+      "source": "official browser actual capture",
+      "scene": "11",
+      "label": "Gestionnaire : répertoire et création de client",
+      "seconds": 6.425000000000001
+    },
+    {
+      "source": "Ebank_Demo_Complete_Onboarding_Sans_Voix_Sans_Sous_Titres.mp4",
+      "start": 13.32,
+      "end": 38.88,
+      "label": "Earlier isolated live onboarding, account creation and mandatory password change"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 31.5,
+      "end": 44.333,
+      "label": "Earlier isolated live AI balance, information and contextual follow-up"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 49.4,
+      "end": 58.133,
+      "label": "Earlier isolated live AI preparation and cancellation"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 63.2,
+      "end": 76.467,
+      "label": "Earlier isolated live confirmation and responsive dark mode"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 102.0,
+      "end": 106.667,
+      "label": "Earlier isolated live advisor AI"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 112.0,
+      "end": 116.733,
+      "label": "Earlier isolated live manager AI"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 120.667,
+      "end": 135.933,
+      "label": "Earlier isolated live Kafka recovery, duplicate prevention and persistence"
+    },
+    {
+      "source": "Ebank_Stabilization_QA_Demo_Silent.mp4",
+      "start": 174.5,
+      "end": 184.4,
+      "label": "Earlier isolated live MCP/Ollama outage handling"
+    }
+  ]
+}

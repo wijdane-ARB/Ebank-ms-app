@@ -45,3 +45,67 @@ confirmation explicite, les répétitions, l’annulation, l’expiration, le
 redémarrage, l’utilisation de l’identité Telegram numérique en discussion
 privée et le refus d’une référence qui appartient à un autre client. Ce
 n’est pas une preuve de livraison par Telegram ni de persistance PostgreSQL.
+
+## Extension facultative Spring AI (Telegram)
+
+Sans configuration IA, le bot classique reste inchangé. L'intégration de
+l'assistant s'active uniquement avec une clé interne dédiée d'au moins 32
+caractères, différente des autres secrets du bot et de MCP. Valeurs à
+configurer exclusivement dans le fichier privé d'environnement :
+
+- `AI_AGENT_BASE_URL` : URL interne du service (par défaut
+  `http://ai-agent-service:8065`, hôte local également admis).
+- `EBANK_AI_BOT_KEY` : clé d'authentification du canal interne de l'agent,
+  jamais fournie à un client Telegram ni à un modèle.
+- `EBANK_AI_TELEGRAM_ENABLED` : `false` pour désactiver l'assistant même avec
+  une clé configurée. L'absence de clé laisse l'intégration inactive.
+
+Le bot ne transmet des messages libres qu'après vérification du compte associé
+et du véritable identifiant numérique Telegram dans une conversation privée.
+La conversation reste isolée côté bot, avec expiration de 5 minutes, et est
+écartée lors d'une nouvelle association, d'une demande classique ou de
+l'annulation. Les appels sont authentifiés et dirigés vers
+`/internal/ai/telegram/chat`, `confirm` ou `cancel`. La réponse de
+préparation doit contenir le montant et la durée exacts, l'identifiant UUID
+d'opération et une date d'expiration ISO 8601. Seuls les boutons associés à
+cette opération permettent de confirmer ; écrire « oui » n'envoie jamais la
+demande. En cas de confirmation interrompue, le bot invite à vérifier
+`/status` sans rejouer automatiquement l'opération financière.
+
+Les commandes `/start`, `/credit`, `/status`, `/help`, `/cancel` et les
+boutons classiques continuent à fonctionner quand l'assistant est hors
+service. Les tests de contrat sont **fictifs** et ne nécessitent aucune clé
+réelle, aucun accès au réseau Telegram, aucune inférence LLM ni conteneur :
+
+```powershell
+python -m unittest -v test_ai_integration
+```
+
+### Ordonnancement du bot et résilience de l'IA
+
+Le bot conserve **une seule boucle** `getUpdates`. Jusqu'à 16 utilisateurs
+vérifiés peuvent être traités simultanément, avec une file FIFO par identité :
+les messages, confirmations, annulations et tentatives d'un même utilisateur
+restent ordonnés. Les demandes IA lentes n'empêchent donc pas les autres
+utilisateurs d'utiliser `/credit` ou `/status`.
+
+Le transport IA possède un pool de connexions indépendant et deux quotas :
+4 conversations et 4 actions IA simultanées. À saturation, une nouvelle
+conversation IA est refusée immédiatement avec les commandes déterministes de
+secours, plutôt que d'attendre dans une file IA non bornée.
+
+Une fenêtre de 100 mises à jour non acquittées limite la mémoire. Le polling
+continue pendant leur traitement et déduplique les répétitions ; l'offset
+Telegram ne dépasse jamais une mise à jour antérieure encore en cours (ou
+en attente de ses tentatives bornées). Si la fenêtre est pleine derrière
+une mise à jour lente, le bot applique une contre-pression jusqu'à ce que
+l'acquittement soit possible. Il ne supprime pas d'updates en attente pour
+continuer à recevoir. Après interruption, aucune opération financière IA
+ambiguë n'est rejouée par le bot ; le backend conserve son propre contrôle
+d'idempotence.
+
+Tests hors réseau Telegram et hors LLM :
+
+```powershell
+python -m unittest -v test_concurrency test_ai_integration test_integration
+```

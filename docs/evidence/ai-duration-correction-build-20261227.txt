@@ -1,0 +1,10 @@
+UTC: 2026-12-27T16:40:31.8152219Z
+Code commit: 3956d794a5d1d39fa06938e656d92b141830a001
+QA agent image tag: ebank-agent-spring-ai-qa:20261227
+Verified Docker image ID: sha256:b4a44718a1b9dfcd5ec0de595aca0dcbd95f82ad46c0ac1c99b75dcf8c7dfc7e
+Manifest: sha256:d0331b7282fc5270b58274d65407704b1ab203b0edaa5a5f7c6bb0457ef95524
+Local Maven: 39 tests, 0 failures, 0 errors, 0 skipped
+Docker source build: Maven verify 39 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS
+French half years: 18 and 30 months. Fractions, spaced decimals and partial expressions: CLARIFY without tool execution.
+Prior live evidence belongs to previous agent image; new full QA not yet started.
+No official app, data, or GitHub changes.

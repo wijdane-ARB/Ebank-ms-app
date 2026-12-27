@@ -1,0 +1,28 @@
+Final QA agent 0464180, image sha256:42354ae5a7cbe32c949dca9f1a2ebcdc4cc107aa7f8c3b18084c096f789812c6.
+Actual browser notification-focused EXIT 0.
+PASS fresh nonempty Mes notifications 15.514s; count/reference/status/channel/time exactly match owner API.
+PASS explicit previously notified credit status same session 53.245s; exact reference/status match.
+PASS Mes notifications after explicit credit status same session 23.871s; exact nonempty persisted records match.
+All structured, no pending credit, no writes.
+Sanitized functional callback traces:
+ai_callback tool=my_notifications stage=received shape=object fields=0 jwt=over180s
+ai_callback tool=my_notifications stage=invoke shape=object fields=0 jwt=over180s
+ai_mcp tool=my_notifications stage=initialize category=start jwt=over180s
+ai_mcp tool=my_notifications stage=list category=start jwt=over180s
+ai_mcp tool=my_notifications stage=call category=start jwt=over180s
+ai_mcp tool=my_notifications stage=result category=ok jwt=over180s
+ai_mcp tool=my_notifications stage=callback_result category=ok jwt=over180s
+ai_callback tool=credit_status stage=received shape=object fields=1 jwt=over180s
+ai_callback tool=credit_status stage=invoke shape=object fields=1 jwt=over180s
+ai_mcp tool=credit_status stage=initialize category=start jwt=over180s
+ai_mcp tool=credit_status stage=list category=start jwt=over180s
+ai_mcp tool=credit_status stage=call category=start jwt=over180s
+ai_mcp tool=credit_status stage=result category=ok jwt=over180s
+ai_mcp tool=credit_status stage=callback_result category=ok jwt=over180s
+ai_callback tool=my_notifications stage=received shape=object fields=0 jwt=over180s
+ai_callback tool=my_notifications stage=invoke shape=object fields=0 jwt=over180s
+ai_mcp tool=my_notifications stage=initialize category=start jwt=over180s
+ai_mcp tool=my_notifications stage=list category=start jwt=over180s
+ai_mcp tool=my_notifications stage=call category=start jwt=over180s
+ai_mcp tool=my_notifications stage=result category=ok jwt=over180s
+ai_mcp tool=my_notifications stage=callback_result category=ok jwt=over180s

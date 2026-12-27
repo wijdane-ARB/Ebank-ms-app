@@ -1,0 +1,10 @@
+CREDIT_COUNT
+1
+(1 row, 24 ms)
+EVENT_COUNT | UNIQUE_IDS
+2           | 2
+(1 row, 4 ms)
+EVENT_TYPE     | TOTAL
+CREDIT_CREATED | 1
+CREDIT_DECIDED | 1
+(2 rows, 1 ms)

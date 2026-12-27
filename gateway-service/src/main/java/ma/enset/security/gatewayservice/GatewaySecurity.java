@@ -37,6 +37,9 @@ class GatewaySecurity {
                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .pathMatchers("/actuator/health").permitAll()
                 .pathMatchers(HttpMethod.GET, "/api/notifications").authenticated()
+                .pathMatchers(HttpMethod.POST,"/api/ai/chat","/api/ai/confirm","/api/ai/cancel").authenticated()
+                .pathMatchers(HttpMethod.DELETE,"/api/ai/session").authenticated()
+                .pathMatchers(HttpMethod.GET,"/api/ai/openapi").authenticated()
                 .pathMatchers("/accounts", "/accounts/**", "/customers", "/customers/**",
                     "/api/accounts", "/api/accounts/**", "/api/customers", "/api/customers/**",
                     "/api/credits", "/api/credits/**", "/api/advisor/**", "/api/telegram/**").authenticated()

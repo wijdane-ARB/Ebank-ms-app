@@ -1,8 +1,9 @@
 import {Component, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {Auth,workspaceLabel} from './auth';
+import {AssistantLauncher} from './assistant';
 
-@Component({selector:'eb-root', imports:[RouterLink,RouterLinkActive,RouterOutlet], changeDetection: ChangeDetectionStrategy.Eager,
+@Component({selector:'eb-root', imports:[RouterLink,RouterLinkActive,RouterOutlet,AssistantLauncher], changeDetection: ChangeDetectionStrategy.Eager,
  template:`
   <a class="skip" href="#contenu">Aller au contenu</a>
   <div class="bank-shell" [class.signed-in]="auth.authenticated()">
@@ -26,6 +27,10 @@ import {Auth,workspaceLabel} from './auth';
           @if (auth.has('CONSEILLER')) {
             <span class="nav-label">ESPACE CONSEILLER</span>
             <a routerLink="/conseiller" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-grid" aria-hidden="true"></i>Suivi conseiller</a>
+          }
+          @if (auth.hasWorkspace()) {
+            <span class="nav-label">ASSISTANCE</span>
+            <a routerLink="/assistant" routerLinkActive="active" ariaCurrentWhenActive="page"><i class="nav-icon icon-chat" aria-hidden="true"></i>Assistant E-Bank</a>
           }
           @if (!auth.hasWorkspace()) {
             <span class="nav-label">AUCUN ESPACE AUTORISÉ</span>
@@ -62,6 +67,7 @@ import {Auth,workspaceLabel} from './auth';
           <router-outlet/>
         }
       </main>
+      @if (auth.authenticated() && auth.hasWorkspace() && !auth.sessionBlocked() && !assistantRoute()) { <eb-assistant-launcher/> }
       <footer>E-Bank <span class="separator">·</span> Environnement de démonstration universitaire</footer>
     </div>
   </div>
@@ -69,7 +75,8 @@ import {Auth,workspaceLabel} from './auth';
 export class App {
   protected readonly auth = inject(Auth);
   private readonly router = inject(Router);
-  protected label() { return workspaceLabel(this.auth.roles(),this.router.url); }
+  protected assistantRoute() {return this.router.url.split(/[?#]/,1)[0]==='/assistant';}
+  protected label() { return this.assistantRoute() && this.auth.hasWorkspace() ? 'E-Bank Assistant' : workspaceLabel(this.auth.roles(),this.router.url); }
   protected readonly dark = signal(this.savedTheme());
   constructor() { this.applyTheme(); }
   private savedTheme(): boolean {

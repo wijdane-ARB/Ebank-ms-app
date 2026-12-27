@@ -1,0 +1,16 @@
+PASS exact disposable project, ports, images, volumes, no Telegram egress credentials
+PASS onboarding service token cannot access the business API (audience rejected)
+Onboarding HTTP 201
+PASS gestionnaire dashboard creates real identity and banking record
+PASS same request idempotent; duplicate username/conflicting request rejected; input injection and unauthorized access blocked; existing Amal preserved
+PASS real bank account creation from management dashboard
+PASS mandatory Keycloak password change, CLIENT-only role, issuer/sub linked to correct account, isolation both directions
+PASS new customer Angular credit, advisor acceptance, actual Kafka notification and owner isolation
+PASS actual two-step backend Telegram link using fictional QA Telegram ID; external bot not exercised
+PASS new linked identity can submit through real internal MCP; repeated grant returns same reference
+Activation HTTP 201
+PASS existing unlinked customer receives actual CLIENT identity through dashboard without duplicate banking record
+PASS actual QA IdP outage, bounded failure, restart and idempotent recovery
+PASS identity, banking record/account, status, credit, notification and Telegram link persist after scoped restart
+PASS existing Amal and Samir identities remain intact
+PASS no temporary passwords, changed password or onboarding service secret found in QA logs
