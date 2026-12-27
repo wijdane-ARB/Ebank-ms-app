@@ -19,6 +19,28 @@ server {
   # Do not cache banking responses, HTML or deployment-time configuration.
   add_header Cache-Control "no-store" always;
 
+  # Only the authenticated conversational API gets a longer inference budget.
+  location /api/ai/ {
+    client_max_body_size 16k;
+    limit_req zone=ebank_api burst=10 nodelay;
+    limit_req_status 429;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header X-Ebank-Service-Key "";
+    proxy_set_header X-Ebank-AI-Bot-Key "";
+    proxy_set_header X-Ebank-User-Token "";
+    proxy_set_header X-Ebank-Telegram-Id "";
+    proxy_set_header X-Ebank-Telegram-Binding "";
+    proxy_set_header X-Ebank-Confirmation "";
+    proxy_read_timeout 120s;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+    proxy_pass ${EBANK_GATEWAY_URL};
+  }
+
   location /api/ {
     client_max_body_size 64k;
     limit_req zone=ebank_api burst=40 nodelay;

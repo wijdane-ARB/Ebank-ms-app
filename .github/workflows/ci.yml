@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service, notification-service]
+        module: [dicovery-sevice, gateway-service, Customer-Service, ebank-service, credit-service, notification-service, ai-agent-service]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -84,7 +84,9 @@ jobs:
           name: python-runtime-dependencies
           path: python-runtime-dependencies.json
       - name: Bot / MCP tests (fictional identities; no real Telegram token)
-        run: python -m unittest discover -s telegram-bot -p 'test*.py' -v
+        run: |
+          python -m unittest discover -s telegram-bot -p 'test*.py' -v
+          python -m unittest discover -s mcp-server -p 'test*.py' -v
 
   frontend:
     runs-on: ubuntu-24.04
@@ -100,7 +102,7 @@ jobs:
           cache-dependency-path: ebank-angular/package-lock.json
       - run: npm ci
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test qa/pending-credit-intent.test.mjs qa/session-expiry.test.mjs qa/date-time.test.cjs qa/notifications.test.mjs
+      - run: node --experimental-strip-types --test qa/*.test.mjs qa/*.test.cjs
       - run: npm run build
       - name: Full dependency advisory inventory (including build tools)
         shell: bash
@@ -143,5 +145,6 @@ jobs:
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f compose.hardening.yml config --quiet
           docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml config --quiet
+          docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.qa.yml -f compose.ai.yml config --quiet
           EBANK_KEYCLOAK_URL=https://identity.example.invalid EBANK_FRONTEND_ORIGIN=https://bank.example.invalid \
             docker compose -f docker-compose.yml -f compose.hardening.yml -f compose.production-candidate.yml config --quiet

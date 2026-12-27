@@ -287,7 +287,7 @@ def main():
     check(url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1"} and url.port
           and not url.username and not url.path.rstrip("/") and not url.params and not url.query and not url.fragment,
           "Operator bootstrap must target an explicit local loopback Keycloak port")
-    check((url.port in {28400, 29190} and not args.allow_official) or (url.port == 28090 and args.allow_official),
+    check((url.port in {28400, 28500, 29190} and not args.allow_official) or (url.port == 28090 and args.allow_official),
           "Only dedicated QA ports, or separately approved official port 28090, are allowed")
     values = dict(line.split("=", 1) for line in args.credentials_file.read_text(encoding="utf-8-sig").splitlines()
                   if "=" in line and not line.startswith("#"))

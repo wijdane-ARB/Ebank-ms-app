@@ -1,0 +1,61 @@
+# Disposable Spring AI QA only: use project ebank-spring-ai-qa, ports 14500/28500.
+# These tags are built separately for the review; never apply to the official project.
+services:
+  discovery:
+    image: ebank-discovery-final:source
+  customer:
+    image: ebank-customer-onboarding-review:20261226-v2
+  notification-service:
+    image: ebank-notification-final:source
+  ebank-service:
+    image: ebank-accounts-spring-ai-qa:20261227
+  credit-service:
+    image: ebank-credit-spring-ai-qa:20261227
+  gateway:
+    image: ebank-gateway-spring-ai-qa:20261227
+  mcp-server:
+    image: ebank-mcp-spring-ai-qa:20261227
+  telegram-bot:
+    image: ebank-telegram-spring-ai-qa:20261227
+    environment:
+      TELEGRAM_BOT_TOKEN: ""
+    networks: !override [mcp-plane]
+  angular:
+    image: ebank-angular-spring-ai-qa:20261227
+  ai-agent-service:
+    image: ebank-agent-spring-ai-qa:20261227
+    environment:
+      EBANK_AI_EXTERNAL_AUTHORIZED: "false"
+      EBANK_OPENAI_KEY: ""
+      EBANK_AI_PROVIDER: ollama
+networks:
+  services:
+    ipam:
+      config: [{subnet: 10.90.100.0/24}]
+  credit-db:
+    ipam:
+      config: [{subnet: 10.90.101.0/24}]
+  mcp-plane:
+    ipam:
+      config: [{subnet: 10.90.102.0/24}]
+  web:
+    ipam:
+      config: [{subnet: 10.90.103.0/24}]
+  edge:
+    ipam:
+      config: [{subnet: 10.90.104.0/24}]
+  telegram-egress:
+    ipam:
+      config: [{subnet: 10.90.105.0/24}]
+  event-plane:
+    ipam:
+      config: [{subnet: 10.90.106.0/24}]
+  notification-db:
+    ipam:
+      config: [{subnet: 10.90.107.0/24}]
+  ai-banking:
+    ipam:
+      config: [{subnet: 10.90.108.0/24}]
+  ai-egress:
+    ipam:
+      config: [{subnet: 10.90.109.0/24}]
