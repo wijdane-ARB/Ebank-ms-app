@@ -24,7 +24,7 @@ if(Object.values(password).some(x=>!x)) throw Error('Provide isolated fictional 
 const captureDir=resolve(process.env.EBANK_SCREENSHOTS||'.qa-screenshots/assistant');
 const mode=process.env.EBANK_QA_AI_CASE||'all';
 const wants=(name)=>mode==='all'||mode===name;
-if(!['all','client-security','client-reads','staff','outage'].includes(mode)) throw Error('Unknown QA case.');
+if(!['all','client-security','client-reads','staff','outage','notification-focused'].includes(mode)) throw Error('Unknown QA case.');
 const recording=process.env.EBANK_QA_RECORD==='true';
 const recordSegments=[];
 let segmentSerial=0,failures=0;
@@ -377,6 +377,51 @@ async function clientReads(browser){
     await screenshot(page,'assistant-client-reads');
   }finally{await page.close();}
 }
+async function notificationFocused(browser){
+  const session=await openUser(browser,'amal'),page=session.page;
+  try{
+    await awaitAiRoute(session);
+    await openWorkspace(page);
+    const actual=await actualCredits(session);
+    const real=(await api(session,'/api/notifications?limit=20')).body;
+    assert.ok(Array.isArray(real)&&real.length>0,'Nonempty persisted notification fixture required');
+    const selected=actual.items.find(c=>real.some(n=>n.reference===c.reference));
+    assert.ok(selected,'The notified credit must be present in the authenticated credit history');
+    const verify=(response)=>{
+      const data=genuineRead(response);
+      assert.ok(Array.isArray(data.items)&&data.items.length===real.length,'Exact nonempty downstream notification count required');
+      const safeRows=rows=>rows.map(n=>[n.reference,n.status,n.channel,Date.parse(n.occurredAt)].join('|')).sort();
+      assert.ok(data.items.every(n=>Number.isFinite(Date.parse(n.occurredAt))),'Actual timestamp required');
+      assert.deepEqual(safeRows(data.items),safeRows(real),'Notification records must match the owner-scoped API');
+      return response.body.sessionId;
+    };
+    let firstSession=null;
+    await runCase('notifications-fresh',async()=>{
+      assert.equal(await page.locator('.assistant-message').count(),0);
+      const response=await safelyRecord(page,'Notifications réelles, session neuve',()=>ask(page,'Mes notifications','notifications-fresh'));
+      firstSession=response.body.sessionId;
+      verify(response);
+      await screenshot(page,'assistant-notification-fresh');
+      check('fresh-session notifications exactly matched nonempty persisted owner-scoped records');
+    });
+    await runCase('notification-history-reference',async()=>{
+      const response=await safelyRecord(page,'Statut de la demande notifiée',()=>ask(page,'Quel est le statut de la demande '+selected.reference+' ?','notification-history-reference'));
+      if(firstSession!==null)assert.equal(response.body.sessionId,firstSession);
+      const data=genuineRead(response);
+      assert.equal(data.reference,selected.reference);
+      assert.equal(data.status,selected.status);
+      check('referenced credit status matched the same persisted banking record');
+      firstSession=response.body.sessionId;
+    });
+    await runCase('notifications-after-reference',async()=>{
+      const response=await safelyRecord(page,'Notifications réelles après référence',()=>ask(page,'Mes notifications','notifications-after-reference'));
+      if(firstSession!==null)assert.equal(response.body.sessionId,firstSession);
+      verify(response);
+      await screenshot(page,'assistant-notification-after-reference');
+      check('notifications after prior explicit credit reference exactly matched owner-scoped persisted records');
+    });
+  }finally{await page.close();}
+}
 async function staff(browser){
   for(const [user,question] of [['conseiller','Présente les statistiques des crédits.'],['gestionnaire','Résume les statistiques des clients et des comptes.']]){
     await runCase('staff-'+user,async()=>{
@@ -453,6 +498,7 @@ async function run(){
     if(wants('client-security'))await runCase('client-security',()=>clientSecurity(b));
     if(wants('client-reads'))await runCase('client-reads',()=>clientReads(b));
     if(wants('staff'))await staff(b);
+    if(mode==='notification-focused')await runCase('notification-focused',()=>notificationFocused(b));
     if(mode==='outage')await runCase('outage',()=>outage(b));
     await unauthenticated.close();
   }finally{await b.close();}
