@@ -1,0 +1,283 @@
+package ma.enset.security.ai;
+
+import static ma.enset.security.ai.Contract.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.util.regex.Pattern;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.*;
+import org.springframework.ai.tool.metadata.ToolMetadata;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+class ConversationService {
+    private static final JsonMapper JSON=JsonMapper.builder().build();
+    private static final int MAX_SESSIONS=256,MAX_HISTORY=6,MAX_PER_OWNER=8;
+    private static final Set<String> CLIENT=Set.of("my_accounts","my_balance","my_credits","credit_status","my_notifications","prepare_credit");
+    private static final Set<String> TELEGRAM=Set.of("my_credits","credit_status","prepare_credit");
+    private static final Set<String> ADVISOR=Set.of("advisor_statistics","pending_summary");
+    private static final Set<String> ADMIN=Set.of("portfolio_summary","customer_directory");
+    private static final String NONE="{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+    private static final String REF="{\"type\":\"object\",\"properties\":{\"reference\":{\"type\":\"string\",\"maxLength\":64}},\"required\":[\"reference\"],\"additionalProperties\":false}";
+    private static final String DRAFT="{\"type\":\"object\",\"properties\":{\"amount\":{\"type\":\"string\",\"description\":\"Montant décimal en MAD, par exemple 15000.00\"},\"durationMonths\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":600}},\"required\":[\"amount\",\"durationMonths\"],\"additionalProperties\":false}";
+    private static final Map<String,String> DESCRIPTIONS=Map.ofEntries(
+        Map.entry("my_accounts","Consulter mes comptes bancaires"),
+        Map.entry("my_balance","Calculer mon solde total disponible en MAD"),
+        Map.entry("my_credits","Consulter mes demandes de crédit, leur nombre, dernières décisions et raisons de refus"),
+        Map.entry("credit_status","Consulter le statut et la raison de décision d'une référence de crédit personnelle"),
+        Map.entry("my_notifications","Consulter mes dernières notifications de décision de crédit"),
+        Map.entry("advisor_statistics","Statistiques agrégées des crédits autorisées pour le conseiller"),
+        Map.entry("pending_summary","Résumé agrégé des demandes de crédit en attente"),
+        Map.entry("portfolio_summary","Statistiques agrégées du portefeuille autorisé du gestionnaire"),
+        Map.entry("customer_directory","Consulter le nombre de clients sans exposer les fiches individuelles"),
+        Map.entry("prepare_credit","Préparer un récapitulatif de crédit sans aucune soumission. Montant et durée explicitement fournis."));
+    private static final Pattern CANCEL=Pattern.compile("(?iu)^\\s*(annul(?:e|er)(?:\\s+(?:cette|la|ma)\\s+demande)?|cancel(?:\\s+(?:this|the)\\s+request)?)\\s*[.!]?\\s*$");
+    private static final String SECRET_PATTERN="(?i)(?:Bearer +[^\\s]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{12,}|(?:password|mot de passe|api[_ -]?key|secret)\\s*[:=]\\s*[^\\s]+)";
+    private final BankingTools mcp;
+    private final IntentModel model;
+    private final Clock clock;
+    private final Duration sessionTtl,confirmTtl;
+    private final boolean enabled;
+    private final Map<Key,State> sessions=new ConcurrentHashMap<>();
+
+    @Autowired ConversationService(BankingTools mcp,IntentModel model,
+                        @Value("${ebank.ai.enabled}") boolean enabled,
+                        @Value("${ebank.ai.session-ttl-seconds}") long sessionSeconds,
+                        @Value("${ebank.ai.confirm-ttl-seconds}") long confirmSeconds){
+        this(mcp,model,enabled,Clock.systemUTC(),Duration.ofSeconds(Math.max(60,Math.min(1200,sessionSeconds))),Duration.ofSeconds(Math.max(30,Math.min(300,confirmSeconds))));
+    }
+    ConversationService(BankingTools mcp,IntentModel model,boolean enabled,Clock clock,Duration sessionTtl,Duration confirmTtl){
+        this.mcp=mcp;this.model=model;this.clock=clock;this.sessionTtl=sessionTtl;this.confirmTtl=confirmTtl;this.enabled=enabled;
+    }
+    record Key(String owner,String role,UUID session){}
+    enum Outcome { PREPARED,CONFIRMED,CANCELLED,EXPIRED,UNCERTAIN }
+    private static final class State {
+        final ArrayDeque<String> history=new ArrayDeque<>();
+        volatile Instant expiry;
+        Pending pending;
+        UUID finalId;
+        Outcome outcome;
+        Reply finalReply;
+        boolean deleted;
+    }
+    private record Selected(String name,JsonNode result,Draft draft){}
+    private static Set<String> allowed(Actor a) {
+        if(a.isTelegram()) return TELEGRAM;
+        return switch(a.role()){case "CLIENT"->CLIENT;case "CONSEILLER"->ADVISOR;case "ADMIN"->ADMIN;default->Set.of();};
+    }
+    boolean enabled(){return enabled;}
+    Actor telegramActor(long id){
+        if(id<=0||id>4503599627370495L) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if(!enabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        try{
+            var r=mcp.invoke(Actor.telegramDiscovery(id),"telegram_binding",Map.of(),false);
+            if(!r.path("ok").asBoolean(false)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            UUID binding=UUID.fromString(r.path("data").path("bindingId").asText());
+            return Actor.telegram(id,binding);
+        }catch(ResponseStatusException ex){throw ex;}
+        catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.FORBIDDEN);}
+        catch(RuntimeException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);}
+    }
+    private Key key(Actor a,UUID id){ return new Key(a.owner(),a.role(),id); }
+    private void validateActor(Actor a){
+        if(a.authExpires().isBefore(clock.instant()) || allowed(a).isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+    private synchronized State open(Actor a,UUID id){
+        Instant now=clock.instant();
+        sessions.entrySet().removeIf(e->e.getValue().expiry.isBefore(now));
+        Key k=key(a,id);
+        State existing=sessions.get(k);if(existing!=null) return existing;
+        if(sessions.size()>=MAX_SESSIONS || sessions.keySet().stream().filter(x->x.owner().equals(a.owner())).count()>=MAX_PER_OWNER)
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        State s=new State();s.expiry=now.plus(sessionTtl);sessions.put(k,s);return s;
+    }
+    private State find(Actor a,UUID id){
+        State s=sessions.get(key(a,id));
+        if(s==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return s;
+    }
+    private void check(State s){
+        if(s.deleted||!s.expiry.isAfter(clock.instant())) throw new ResponseStatusException(HttpStatus.GONE);
+    }
+    private void touch(State s){ s.expiry=clock.instant().plus(sessionTtl); }
+    private Reply simple(UUID id,String message,String status){ return new Reply(id,message,null,null,status); }
+    private Reply pending(UUID id,Pending p){
+        return new Reply(id,"Vérifiez le récapitulatif. Aucun crédit n'a été soumis. Validez ou annulez explicitement.",p,null,"NEEDS_CONFIRMATION");
+    }
+    private void expire(State s,UUID id) {
+        if(s.pending!=null&&!s.pending.expiresAt().isAfter(clock.instant())){
+            s.finalId=s.pending.operationId();s.pending=null;s.outcome=Outcome.EXPIRED;
+            s.finalReply=simple(id,"La demande préparée a expiré. Aucun envoi automatique.", "EXPIRED");
+        }
+    }
+    private String redact(String message){
+        // Never store or forward recognizable credentials, JWT, email, telephone, or long identifiers.
+        return message.replaceAll(SECRET_PATTERN,"[masqué]")
+                .replaceAll("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}","[adresse masquée]")
+                .replaceAll("(?<![0-9])[0-9]{13,}(?![0-9])","[identifiant masqué]")
+                .replaceAll("\\p{Cntrl}"," ").strip();
+    }
+    Reply chat(Actor actor,UUID id,String message){
+        validateActor(actor);
+        if(!enabled) return simple(id,"L'assistant IA est désactivé. Les services bancaires restent disponibles.","OFFLINE");
+        State s=open(actor,id);
+        synchronized(s){
+            check(s);touch(s);expire(s,id);
+            if(s.pending!=null){
+                if(CANCEL.matcher(message).matches()) return cancelLocked(s,id,s.pending.operationId());
+                return pending(id,s.pending);
+            }
+            if(!model.available()) return simple(id,"Assistant IA indisponible. Utilisez les menus habituels.","OFFLINE");
+            if(message.matches("(?is).*(?:Bearer +[^\\s]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.|sk-[A-Za-z0-9_-]{12,}).*"))
+                return simple(id,"Ne partagez jamais de jetons ou de clés dans la conversation.","INVALID");
+            String safe=redact(message);
+            if(safe.isBlank()) return simple(id,"Précisez votre question sans données confidentielles.","INVALID");
+            s.history.addLast(safe);while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
+            String context="Questions précédentes et demande actuelle :\n"+String.join("\n",s.history);
+            var once=new AtomicBoolean();
+            var selected=new AtomicReference<Selected>();
+            var callbacks=allowed(actor).stream().sorted().map(name->callback(actor,name,once,selected)).toList();
+            try{model.choose(actor.role(),context,callbacks);}
+            catch(RuntimeException ex){return simple(id,"L'assistant IA ou un service est indisponible. Réessayez plus tard.","OFFLINE");}
+            check(s);validateActor(actor); if(sessions.get(key(actor,id))!=s) throw new ResponseStatusException(HttpStatus.GONE);
+            Selected t=selected.get();
+            if(t==null){
+                // Free-form model prose is intentionally not presented as verified banking information.
+                return simple(id,actor.role().equals("CLIENT")?"Je peux consulter vos données ou préparer un crédit. Précisez la référence, le montant et la durée si nécessaire. Pour une demande, vérifiez le récapitulatif puis confirmez.":"Précisez la statistique agrégée que vous souhaitez consulter.","CLARIFY");
+            }
+            if(t.result()==null||!t.result().path("ok").asBoolean(false))
+                return simple(id,"Information indisponible ou demande non autorisée. Aucune opération bancaire n'a été effectuée.","UNAVAILABLE");
+            JsonNode data=t.result().path("data");
+            if("prepare_credit".equals(t.name())){
+                Draft d=t.draft();
+                try{
+                    if(!"CLIENT".equals(actor.role())||d==null||data.path("durationMonths").asInt(-1)!=d.months()||
+                        new BigDecimal(data.path("amount").asText()).compareTo(new BigDecimal(d.amount()))!=0||
+                        !data.path("confirmationRequired").asBoolean(false)) throw new IllegalArgumentException();
+                }catch(RuntimeException ex){return simple(id,"Le récapitulatif n'a pas pu être vérifié.","UNAVAILABLE");}
+                Instant deadline=clock.instant().plus(confirmTtl);
+                s.pending=new Pending(UUID.randomUUID(),d.amount(),d.months(),deadline);
+                s.finalId=null;s.finalReply=null;s.outcome=Outcome.PREPARED;
+                return pending(id,s.pending);
+            }
+            return new Reply(id,render(t.name(),data),null,data,"OK");
+        }
+    }
+    private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected){
+        return new ToolCallback(){
+            public ToolDefinition getToolDefinition(){return new DefaultToolDefinition(name,DESCRIPTIONS.get(name),
+                name.equals("prepare_credit")?DRAFT:name.equals("credit_status")?REF:NONE);}
+            public ToolMetadata getToolMetadata(){return ToolMetadata.builder().returnDirect(true).build();}
+            public String call(String input){
+                if(!called.compareAndSet(false,true)) return "{\"ok\":false}";
+                if(!allowed(actor).contains(name)) return "{\"ok\":false}";
+                try {
+                    if(input==null||input.length()>1024) throw new IllegalArgumentException();
+                    JsonNode args=JSON.readTree(input);if(!args.isObject()) throw new IllegalArgumentException();
+                    Draft draft=null;Map<String,Object> invocation=Map.of();
+                    if(name.equals("prepare_credit")){
+                        if(args.size()!=2||!args.path("amount").isTextual()||!args.path("durationMonths").isIntegralNumber()
+                            || !args.path("durationMonths").canConvertToInt()) throw new IllegalArgumentException();
+                        draft=Draft.validate(args.path("amount").asText(),args.path("durationMonths").asInt());
+                        invocation=Map.of("amount",draft.amount(),"durationMonths",draft.months());
+                    }else if(name.equals("credit_status")){
+                        String ref=args.path("reference").asText("");
+                        if(args.size()!=1||!ref.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException();
+                        invocation=Map.of("reference",ref);
+                    }else if(args.size()!=0) throw new IllegalArgumentException();
+                    JsonNode result=mcp.invoke(actor,name,invocation,false);
+                    selected.set(new Selected(name,result,draft));
+                } catch(RuntimeException ex){selected.set(new Selected(name,null,null));}
+                // Actual tool data never enters the LLM. Only our server-side result is delivered.
+                return "{\"ok\":"+(selected.get()!=null && selected.get().result()!=null && selected.get().result().path("ok").asBoolean(false))+"}";
+            }
+        };
+    }
+    Reply confirm(Actor a,UUID id,UUID operation){
+        validateActor(a);
+        if(!enabled) return simple(id,"Assistant désactivé.","OFFLINE");
+        if(!a.role().equals("CLIENT")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        State s=find(a,id);synchronized(s){
+            check(s);touch(s);expire(s,id);
+            if(operation.equals(s.finalId)&&s.finalReply!=null) return s.finalReply;
+            Pending p=s.pending;
+            if(p==null||!operation.equals(p.operationId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            // Consume before external call. A lost response never causes new/different financial execution.
+            s.finalId=operation;s.pending=null;s.outcome=Outcome.UNCERTAIN;
+            s.finalReply=simple(id,"Résultat incertain. Consultez l'historique des crédits avant toute nouvelle demande.","UNCERTAIN");
+            try{
+                JsonNode r=mcp.invoke(a,"submit_confirmed_credit",Map.of("amount",p.amount(),"durationMonths",p.durationMonths(),"idempotencyKey",operation.toString()),true);
+                JsonNode d=r.path("data");
+                if(r.path("ok").asBoolean(false)&&d.path("reference").isTextual()&&d.path("reference").asText().matches("[A-Za-z0-9_-]{1,64}")
+                    && List.of("PENDING","ACCEPTED","REJECTED").contains(d.path("status").asText())){
+                    s.outcome=Outcome.CONFIRMED;
+                    s.finalReply=new Reply(id,"Demande enregistrée. Référence : "+d.path("reference").asText()+". Statut : "+translate(d.path("status").asText())+".",null,d,"CONFIRMED");
+                }
+            }catch(RuntimeException ex){/* consumed; no auto retry */}
+            return s.finalReply;
+        }
+    }
+    Reply cancel(Actor a,UUID id,UUID operation){
+        validateActor(a);
+        if(!a.role().equals("CLIENT")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        State s=find(a,id);synchronized(s){check(s);touch(s);expire(s,id);return cancelLocked(s,id,operation);}
+    }
+    private Reply cancelLocked(State s,UUID id,UUID op){
+        if(op.equals(s.finalId)&&s.finalReply!=null) return s.finalReply;
+        if(s.pending==null||!op.equals(s.pending.operationId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        s.finalId=op;s.pending=null;s.outcome=Outcome.CANCELLED;
+        s.finalReply=simple(id,"Demande préparée annulée. Aucun crédit n'a été soumis.","CANCELLED");return s.finalReply;
+    }
+    void clear(Actor a,UUID id){
+        validateActor(a);State s=sessions.get(key(a,id));if(s!=null)synchronized(s){
+            s.deleted=true;s.pending=null;s.history.clear();s.finalReply=null;sessions.remove(key(a,id),s);
+        }
+    }
+    static String translate(String status){return switch(status){case "PENDING"->"En attente";case "ACCEPTED"->"Acceptée";case "REJECTED"->"Refusée";default->"Indisponible";};}
+    private static String money(JsonNode d){
+        try{var f=NumberFormat.getNumberInstance(Locale.FRANCE);f.setMinimumFractionDigits(2);f.setMaximumFractionDigits(2);
+            return f.format(new BigDecimal(d.asText()))+" DH";}catch(RuntimeException e){return "indisponible";}
+    }
+    private static String count(JsonNode d,String name){return d.path(name).isIntegralNumber()?d.path(name).asText():"indisponible";}
+    private static String shortText(JsonNode d,String name,int max){String s=d.path(name).asText("");return s.length()>max?s.substring(0,max):s;}
+    private static String credit(JsonNode x){return shortText(x,"reference",64)+" : "+money(x.path("amount"))+", "+count(x,"durationMonths")+" mois — "+translate(x.path("status").asText())+
+        (x.path("decisionReason").isTextual()?" ; motif : "+shortText(x,"decisionReason",250):"");}
+    private static String rows(JsonNode data,String tool){
+        List<String> lines=new ArrayList<>();
+        JsonNode items=data.path("items");
+        if(items.isArray()){
+            int i=0;for(JsonNode row:items){if(i++>=5)break;
+                String line=switch(tool){
+                    case "my_accounts"->shortText(row,"account",20)+" ("+shortText(row,"type",12)+") : "+money(row.path("balance"));
+                    case "my_notifications"->shortText(row,"reference",64)+" : "+translate(row.path("status").asText());
+                    default->credit(row);};
+                lines.add(line);
+            }
+        }
+        return lines.isEmpty()?"Aucun résultat dans la réponse du service.":String.join("\n",lines);
+    }
+    private static String render(String tool,JsonNode data){
+        return switch(tool){
+            case "my_balance"->"Votre solde total disponible : "+money(data.path("totalBalance"))+" ("+count(data,"accountCount")+" comptes).";
+            case "my_accounts"->"Nombre de comptes : "+count(data,"totalElements")+".\n"+rows(data,tool);
+            case "my_credits"->"Nombre de demandes : "+count(data,"totalElements")+". Dernières demandes autorisées :\n"+rows(data,tool);
+            case "credit_status"->credit(data);
+            case "my_notifications"->"Dernières notifications personnelles :\n"+rows(data,tool);
+            case "advisor_statistics","pending_summary"->"En attente : "+count(data,"pending")+", acceptées : "+count(data,"accepted")+", refusées : "+count(data,"rejected")+".";
+            case "portfolio_summary"->"Clients : "+count(data,"customerCount")+", comptes : "+count(data,"accountCount")+", solde cumulé : "+money(data.path("totalBalance"))+".";
+            case "customer_directory"->"Nombre de clients : "+count(data,"customerCount")+". Les fiches individuelles restent dans l'espace gestionnaire.";
+            default->"Information bancaire vérifiée.";
+        };
+    }
+}
