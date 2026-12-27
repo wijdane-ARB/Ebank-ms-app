@@ -73,6 +73,7 @@ class ConversationService {
         String partialAmount; Integer partialMonths; boolean collectingCredit;
     }
     private record Selected(String name,JsonNode result,Draft draft){}
+    private record ReadChoice(String tool,String reference){}
     private static Set<String> allowed(Actor a) {
         if(a.isTelegram()) return TELEGRAM;
         return switch(a.role()){case "CLIENT"->CLIENT;case "CONSEILLER"->ADVISOR;case "ADMIN"->ADMIN;default->Set.of();};
@@ -173,16 +174,21 @@ class ConversationService {
             }else if(s.collectingCredit){
                 s.collectingCredit=false;s.partialAmount=null;s.partialMonths=null;
             }
+            final Draft exact=expected;
+            final ReadChoice preferred=exact==null?preferredRead(actor,safe):null;
             String context="Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)
                 +"\n\nDEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
             if(expected!=null)context+="\nDonnées exactes extraites et validées côté serveur : montant "+expected.amount()+" MAD, durée "+expected.months()+" mois. Appelle prepare_credit avec ces valeurs exactes.";
+            if(preferred!=null){
+                context+="\nOutil de lecture correspondant à la demande actuelle : "+preferred.tool()+".";
+                if(preferred.reference()!=null)context+=" Référence exacte fournie : "+preferred.reference()+". Recopie-la à l'identique.";
+            }
             s.history.addLast(safe.substring(0,Math.min(240,safe.length())));while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
             var once=new AtomicBoolean();
             var selected=new AtomicReference<Selected>();
-            final Draft exact=expected;
-            var preferred=exact==null?preferredRead(actor,safe):null;
-            var callbacks=allowed(actor).stream().filter(name->exact!=null?name.equals("prepare_credit"):!name.equals("prepare_credit")&&(preferred==null||name.equals(preferred)))
-                .sorted().map(name->callback(actor,name,once,selected,exact)).toList();
+            var callbacks=allowed(actor).stream().filter(name->exact!=null?name.equals("prepare_credit"):
+                    !name.equals("prepare_credit")&&(preferred==null?!name.equals("credit_status"):name.equals(preferred.tool())))
+                .sorted().map(name->callback(actor,name,once,selected,exact,preferred==null?null:preferred.reference())).toList();
             try{model.choose(actor.role(),context,callbacks);}
             catch(RuntimeException ex){return simple(id,"L'assistant IA ou un service est indisponible. Réessayez plus tard.","OFFLINE");}
             check(s);validateActor(actor); if(sessions.get(key(actor,id))!=s) throw new ResponseStatusException(HttpStatus.GONE);
@@ -211,19 +217,43 @@ class ConversationService {
         }
     }
 
-    /** Short unambiguous read requests may expose one tool, never broaden privileges. */
-    private static String preferredRead(Actor actor,String message){
-        if(!"CLIENT".equals(actor.role())||actor.isTelegram())return null;
-        String query=CreditIntent.normalize(message);
-        if(query.matches("(?:(?:quel est|affiche|montre|consulte|what is) )?(?:mon|le|my|the) (?:solde(?: total)?(?: disponible)?|balance(?: total)?)[ ?.!]*") || query.matches("solde(?: total)?[ ?.!]*"))
-            return "my_balance";
-        if(query.matches("(?:(?:affiche|montre|consulte|liste|show|list) )?(?:mes|my) (?:comptes(?: bancaires)?|accounts)[ ?.!]*"))
-            return "my_accounts";
-        if(query.matches("(?:(?:affiche|montre|consulte|liste|show|list) )?(?:mes|my) (?:notifications)[ ?.!]*"))
-            return "my_notifications";
+    /** Fully matched read wording only. Never infer a reference from prior history or model output. */
+    private static final Pattern CREDIT_STATUS=Pattern.compile(
+        "(?iu)^(?:(?:quel est le )?statut(?: de (?:la|ma) demande(?: de cr[eé]dit)?| du cr[eé]dit| de mon cr[eé]dit)?|(?:what is the )?status(?: of (?:the|my) (?:loan|credit|request))?) +(CR-[A-Za-z0-9_-]{1,61})[ ?.!]*$");
+    private static final String READ_VERB="(?:(?:affiche|montre|consulte|liste|show|list) )?";
+    private static final String END="[ ?.!]*";
+    private static ReadChoice preferredRead(Actor actor,String message){
+        String query=CreditIntent.normalize(message).replaceAll("\\s+"," ");
+        if("CLIENT".equals(actor.role())){
+            // Keep the original case of a reference; the backend stores case-sensitive uppercase references.
+            String keepCase=message.replace('\u00a0',' ').replace('\u202f',' ')
+                .replaceAll("\\s+"," ").strip();
+            var ref=CREDIT_STATUS.matcher(keepCase);
+            if(ref.matches())return new ReadChoice("credit_status",ref.group(1));
+            if(query.matches(READ_VERB+"(?:mes|my) (?:credits|demandes de credit|credit requests|loan applications)"+END)
+                    ||query.matches("(?:(?:affiche|montre|consulte|show) )?(?:l'historique|historique) de mes (?:credits|demandes de credit)"+END)
+                    ||query.matches("combien de (?:demandes de credit|credits) ai-je (?:deposees?|soumis(?:es)?|fait(?:es)?)"+END)
+                    ||query.matches("how many (?:credit requests|loan applications) have i (?:submitted|made)"+END))
+                return new ReadChoice("my_credits",null);
+            if(actor.isTelegram())return null;
+            if(query.matches("(?:(?:quel est|affiche|montre|consulte|what is) )?(?:mon|le|my|the) (?:solde(?: total)?(?: disponible)?|balance(?: total)?)"+END)
+                    ||query.matches("solde(?: total)?"+END))return new ReadChoice("my_balance",null);
+            if(query.matches(READ_VERB+"(?:mes|my) (?:comptes(?: bancaires)?|accounts)"+END))return new ReadChoice("my_accounts",null);
+            if(query.matches(READ_VERB+"(?:mes|my) notifications"+END))return new ReadChoice("my_notifications",null);
+        }else if("CONSEILLER".equals(actor.role())){
+            if(query.matches("(?:(?:presente|affiche|montre|resume|show) )?(?:les |the )?(?:statistiques des credits|credit statistics|loan statistics)"+END)
+                    ||query.matches("(?:(?:presente|affiche|montre|resume) )?(?:les |un resume des )?demandes de credit en attente"+END))
+                return new ReadChoice(query.contains("en attente")?"pending_summary":"advisor_statistics",null);
+        }else if("ADMIN".equals(actor.role())){
+            if(query.matches("(?:(?:presente|affiche|montre|resume) )?(?:les )?statistiques des clients et des comptes"+END)
+                    ||query.matches("(?:(?:presente|affiche|montre|resume) )?(?:le |du )?portefeuille(?: bancaire)?"+END))
+                return new ReadChoice("portfolio_summary",null);
+            if(query.matches("combien de clients(?: avons-nous| y a-t-il)?"+END))
+                return new ReadChoice("customer_directory",null);
+        }
         return null;
     }
-    private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected,Draft exact){
+    private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected,Draft exact,String exactReference){
         return new ToolCallback(){
             public ToolDefinition getToolDefinition(){return new DefaultToolDefinition(name,DESCRIPTIONS.get(name),
                 name.equals("prepare_credit")?DRAFT:name.equals("credit_status")?REF:NONE);}
@@ -243,7 +273,7 @@ class ConversationService {
                         invocation=Map.of("amount",draft.amount(),"durationMonths",draft.months());
                     }else if(name.equals("credit_status")){
                         String ref=args.path("reference").asText("");
-                        if(args.size()!=1||!ref.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException();
+                        if(args.size()!=1||!args.path("reference").isTextual()||!ref.matches("[A-Za-z0-9_-]{1,64}")||!ref.equals(exactReference)) throw new IllegalArgumentException();
                         invocation=Map.of("reference",ref);
                     }else if(args.size()!=0) throw new IllegalArgumentException();
                     JsonNode result=mcp.invoke(actor,name,invocation,false);

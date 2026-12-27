@@ -233,4 +233,55 @@ class ConversationServiceTest {
         service.chat(Actor.telegram(999L,UUID.randomUUID()),SESSION,"Quel est mon solde ?");
         assertEquals(1,reads.get());assertEquals(0,submits.get());
     }
+
+    @Test void sequentialReadPromptsUseCurrentToolAndExactReference(){
+        String reference="CR-ABCD1234-5678-9ABC-DEF0-123456789ABC";
+        behavior=c->{assertEquals(List.of("my_accounts"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_accounts","{}");};
+        assertEquals("OK",service.chat(A,SESSION,"Mes comptes bancaires").status());
+        behavior=c->{assertEquals(List.of("my_credits"),c.stream().map(x->x.getToolDefinition().name()).toList());
+            assertTrue(lastContext.contains("Mes comptes bancaires"));
+            assertTrue(lastContext.endsWith("my_credits."));
+            call(c,"my_credits","{}");};
+        assertEquals("OK",service.chat(A,SESSION,"Combien de demandes de crédit ai-je déposées ?").status());
+        behavior=c->{assertEquals(List.of("credit_status"),c.stream().map(x->x.getToolDefinition().name()).toList());
+            assertTrue(lastContext.contains("Référence exacte fournie : "+reference));
+            call(c,"credit_status",JSON.createObjectNode().put("reference",reference).toString());};
+        assertEquals("OK",service.chat(A,SESSION,"Quel est le statut de la demande "+reference+" ?").status());
+        assertEquals(Map.of("reference",reference),args.getLast());
+        behavior=c->{assertEquals(List.of("my_notifications"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_notifications","{}");};
+        assertEquals("OK",service.chat(A,SESSION,"Mes notifications").status());
+        assertEquals(4,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void statusReferenceNeverInventedRewrittenOrTakenFromHistory(){
+        String reference="CR-EXACT-AB12";
+        for(String invalid:List.of("{\"reference\":\"CR-OTHER\"}","{\"reference\":\"cr-exact-ab12\"}","{\"reference\":42}","{}","{\"reference\":\"CR-EXACT-AB12\",\"owner\":\"other\"}")){
+            behavior=c->call(c,"credit_status",invalid);
+            assertEquals("UNAVAILABLE",service.chat(A,SESSION,"Statut "+reference).status(),invalid);
+        }
+        behavior=c->{
+            assertFalse(c.stream().anyMatch(x->x.getToolDefinition().name().equals("credit_status")));
+            assertFalse(c.stream().anyMatch(x->x.getToolDefinition().name().equals("prepare_credit")));
+        };
+        for(String text:List.of("Quel est son statut ?","Statut CR-EXACT-AB12 et CR-OTHER","Statut CR-EXACT-AB12 puis solde","Statut CR-EXACT-A\u0301B12","Mes crédits et mon solde"))
+            assertEquals("CLARIFY",service.chat(A,SESSION,text).status(),text);
+        assertEquals(0,reads.get());assertEquals(0,submits.get());
+    }
+    @Test void staffAndTelegramExactReadsRemainRoleScoped(){
+        behavior=c->{assertEquals(List.of("advisor_statistics"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"advisor_statistics","{}");};
+        assertEquals("OK",service.chat(ADVISOR,SESSION,"Présente les statistiques des crédits.").status());
+        behavior=c->{assertEquals(List.of("pending_summary"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"pending_summary","{}");};
+        assertEquals("OK",service.chat(ADVISOR,SESSION,"Montre les demandes de crédit en attente.").status());
+        behavior=c->{assertEquals(List.of("portfolio_summary"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"portfolio_summary","{}");};
+        assertEquals("OK",service.chat(ADMIN,SESSION,"Résume les statistiques des clients et des comptes.").status());
+        var telegram=Actor.telegram(999L,UUID.randomUUID());
+        behavior=c->{assertEquals(List.of("my_credits"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_credits","{}");};
+        assertEquals("OK",service.chat(telegram,SESSION,"Mes crédits").status());
+        behavior=c->{assertEquals(List.of("credit_status"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"credit_status",JSON.createObjectNode().put("reference","CR-TELEGRAM-123").toString());};
+        assertEquals("OK",service.chat(telegram,SESSION,"Statut CR-TELEGRAM-123").status());
+        behavior=c->assertFalse(c.stream().anyMatch(x->Set.of("my_balance","my_accounts","my_notifications","advisor_statistics","portfolio_summary","credit_status").contains(x.getToolDefinition().name())));
+        service.chat(telegram,SESSION,"Mes notifications");
+        behavior=c->assertEquals(Set.of("portfolio_summary","customer_directory"),new HashSet<>(c.stream().map(x->x.getToolDefinition().name()).toList()));
+        service.chat(ADMIN,SESSION,"Quel est le statut de la demande CR-EXACT-AB12 ?");
+        assertEquals(5,reads.get());assertEquals(0,submits.get());
+    }
 }
