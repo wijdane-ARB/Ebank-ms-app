@@ -362,3 +362,7 @@ Consulter le badge CI en haut de page pour l'état courant. Ne pas exécuter les
 **Wijdane AARROUB** · Master SDIA — ENSET Mohammedia
 
 [GitHub](https://github.com/wijdane-ARB)
+
+### Démonstration Spring AI (recette isolée)
+
+La vidéo réelle silencieuse `Ebank_Spring_AI_Demo_Silent_Final.mp4` (2 min 22, 15 scènes) et les 27 captures QA sont incluses dans l'archive locale de revue; voir le [rapport de validation](docs/SPRING_AI_VERIFICATION.md). Le montage raccourcit les attentes, sans simuler de résultat, et ne prétend pas montrer une conversation Telegram externe validée.
