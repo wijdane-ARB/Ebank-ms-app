@@ -6,8 +6,9 @@ const {execFileSync,spawnSync}=require('node:child_process');
 const {randomUUID,randomBytes,createHash}=require('node:crypto');
 const {resolve,join}=require('node:path');
 const {chromium}=require('playwright-core');
-const project='ebank-secure-onboarding-qa';
-const web='http://localhost:14400', kc='http://localhost:28400';
+const springAi=process.argv[2]==='--spring-ai';
+const project=springAi?'ebank-spring-ai-qa':'ebank-secure-onboarding-qa';
+const web=springAi?'http://localhost:14500':'http://localhost:14400', kc=springAi?'http://localhost:28500':'http://localhost:28400';
 const capture=resolve(process.env.EBANK_SCREENSHOTS||'.qa-screenshots/onboarding');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const password=()=> 'Qa9!'+randomBytes(24).toString('hex');
@@ -22,7 +23,7 @@ function preflight(){
   assert.equal(process.env.EBANK_QA_DEMO,'true');
   assert.equal(process.env.EBANK_QA_PROJECT,project);
   assert.equal(process.env.EBANK_QA_BASE,web);assert.equal(process.env.EBANK_QA_KEYCLOAK,kc);
-  for(const [service,port,host] of [['angular','80/tcp','14400'],['keycloak','8080/tcp','28400']]){
+  for(const [service,port,host] of [['angular','80/tcp',new URL(web).port],['keycloak','8080/tcp',new URL(kc).port]]){
     const bindings=JSON.parse(docker(['inspect','--format','{{json .NetworkSettings.Ports}}',idFor(service)]))[port];
     assert.equal(bindings.length,1);assert.equal(bindings[0].HostIp,'127.0.0.1');assert.equal(bindings[0].HostPort,host);
   }
@@ -32,8 +33,8 @@ function preflight(){
   }
   docker(['exec',idFor('telegram-bot'),'python','-c',"import os; assert not os.environ.get('TELEGRAM_BOT_TOKEN')"]);
   assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('customer')]),'ebank-customer-onboarding-review:20261226-v2');
-  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('angular')]),'ebank-angular:secure-onboarding-review-20261226');
-  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('gateway')]),'ebank-gateway-onboarding-review:20261226');
+  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('angular')]),springAi?'ebank-angular-spring-ai-qa:20261227':'ebank-angular:secure-onboarding-review-20261226');
+  assert.equal(docker(['inspect','--format','{{.Config.Image}}',idFor('gateway')]),springAi?'ebank-gateway-spring-ai-qa:20261227':'ebank-gateway-onboarding-review:20261226');
 }
 async function api(token,method,path,data,expected=200,extra={}){
   assert.ok(path.startsWith('/api/')||path.startsWith('/customers/'));
