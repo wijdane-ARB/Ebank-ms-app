@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$EnvFile,[ValidateSet("All","Mcp","Ollama")][string]$Phase="All")
+param([Parameter(Mandatory=$true)][string]$EnvFile,[ValidateSet("All","Mcp","Ollama")][string]$Phase="All",[ValidatePattern("^[A-Za-z0-9_-]{1,50}$")][string]$EvidencePrefix="browser-evidence-outage",[switch]$VerifyUnifiedBot)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $qaRoot='D:\E-Bank-Spring-AI-QA-20261227'
@@ -22,8 +22,8 @@ function Health([string]$id){
 }
 function Browser([string]$name,[string]$expected){
     $env:EBANK_QA_AI_CASE='outage';$env:EBANK_QA_AI_OUTAGE_EXPECT=$expected
-    $env:EBANK_SCREENSHOTS="$qaRoot\browser-evidence-outage-$name"
-    & node "$root\ebank-angular\qa\assistant-browser.cjs" 2>&1 | Tee-Object "$qaRoot\outage-$name.log"
+    $env:EBANK_SCREENSHOTS="$qaRoot\$EvidencePrefix-$name"
+    & node "$root\ebank-angular\qa\assistant-browser.cjs" 2>&1 | Tee-Object "$qaRoot\$EvidencePrefix-$name.log"
     if($LASTEXITCODE){throw "Actual browser $name outage failed"}
 }
 # All environment settings are process-local; nothing in the private env file is modified.
@@ -58,6 +58,10 @@ try {
     docker compose @dc up -d --no-deps --no-build --pull never --wait --wait-timeout 300 ai-agent-service
     if($LASTEXITCODE){throw 'Scoped provider outage start failed'}
     Browser 'ollama' 'OFFLINE'
+    if($VerifyUnifiedBot){
+      & python "$root\tests\unified_bot_outage_qa.py" --confirm-fictional-qa-write 2>&1 | Tee-Object "$qaRoot\$EvidencePrefix-unified-bot.log"
+      if($LASTEXITCODE){throw 'Actual internal unified bot outage verification failed'}
+    }
 } finally {
     $env:EBANK_OLLAMA_URL=$original
     docker compose @dc up -d --no-deps --no-build --pull never --wait --wait-timeout 300 ai-agent-service
