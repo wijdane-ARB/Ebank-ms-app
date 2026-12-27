@@ -31,6 +31,14 @@ Branche locale non fusionnée `feature/spring-ai-banking-agent`. Un agent Spring
 
 **L'application officielle 4200/28090 et ses 13 services demeurent préservés.** Le candidat 14 services est isolé sous 14500/28500, pas de remplacement avant accord et validation. Aucun Discord, aucune clé payante ni donnée bancaire réelle.
 
+**État de la recette du 27 décembre :** 157 tests réussis, 2 tests PostgreSQL opt-in ignorés, aucun échec dans les suites exécutées (Agent 31, Angular 48, Telegram 21). L'inférence Spring AI/Qwen et le transport MCP ont été exécutés réellement en loopback, d'abord avec de vraies APIs bancaires isolées en H2 puis avec une fixture fictive pour mesurer la latence. Les trois mesures du solde sont 69,136 s à froid observé et 7,693 / 7,580 s à chaud; aucune soumission durant cette mesure. Le modèle reste local, CPU, contexte 4096, résidence 15 min; aucun gain de production n'est revendiqué.
+
+- Crédit : conversion exacte des années décimales en mois entiers (1,5 an → 18 mois), refus des mois fractionnaires, réponse numérique seule pour compléter la durée lorsque le montant est connu, sans remplacer ce montant. Une nouvelle demande explicite efface les valeurs partielles.
+- Web : une confirmation incertaine verrouille les nouvelles actions jusqu'à résolution, même si le HTTP est 2xx. Seul un reçu vérifié prouve la soumission.
+- Telegram : un seul poller, 16 travailleurs maximum par utilisateurs distincts, quatre requêtes IA conversationnelles simultanées; les commandes classiques d'autres utilisateurs ne sont pas bloquées par une seule inférence lente. Clé/token réel non utilisé en QA.
+- Docker Desktop a repris et Keycloak QA a démarré avec délégation limitée; la construction source et la recette intégrée du candidat sont en cours. Aucun résultat final Docker, navigateur, Kafka ou Telegram externe n'est encore établi pour cette révision. Les ports officiels et volumes préexistants ne sont pas reconfigurés.
+
+
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
@@ -334,6 +342,8 @@ Consulter le badge CI en haut de page pour l'état courant. Ne pas exécuter les
 | --- | --- |
 | [Revue gestionnaire](docs/GESTIONNAIRE_VERIFICATION.md) | Authentification, administration et résultats de régression |
 | [Activation numérique sécurisée](docs/SECURE_CUSTOMER_ONBOARDING.md) | Architecture, provisionnement, configuration privée et recette |
+| [Assistant Spring AI : validation](docs/SPRING_AI_VERIFICATION.md) | Résultats locaux, preuve de latence et état de la recette Docker isolée |
+| [Assistant Spring AI : architecture](docs/SPRING_AI_ARCHITECTURE_AUDIT.md) | Limites des rôles, MCP, confirmation, résilience et modèle local |
 | [Rapport de recette onboarding](docs/SECURE_ONBOARDING_VERIFICATION.md) | Tests réels, résultats et limites du candidat non déployé |
 | [Bootstrap Keycloak](keycloak/ONBOARDING_BOOTSTRAP.md) | Délégation FGAP et compte de service limité |
 | [Audit de sécurité](docs/ADMIN_SECURITY_AUDIT.md) | Autorisations, tests et limites |
