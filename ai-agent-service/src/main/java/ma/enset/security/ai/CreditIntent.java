@@ -16,7 +16,7 @@ final class CreditIntent {
     private static final Pattern AMBIGUOUS=Pattern.compile("(?:[-−]\\s*\\d|\\d+\\s*(?:a|to|ou|or|et|and|[-–—])\\s*\\d+|\\b(?:entre|between)\\s+\\d+)");
     private static final Pattern AMOUNT=Pattern.compile("(?<![0-9])([0-9][0-9 .,'’]*?)\\s*(?:dhs?|mad|dirhams?)\\b");
     private static final Pattern BARE_AMOUNT=Pattern.compile("\\b(?:credit|pret|loan)\\s+(?:(?:de|of|for)\\s+)?([0-9][0-9 .,'’]*?)\\s+(?:sur|pour|over|for)\\b");
-    private static final Pattern DURATION=Pattern.compile("(?<![a-z0-9])([0-9]{1,4}|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|one|two|three|four|five|seven|eight|nine|ten|eleven|twelve)\\s*(mois|months?|ans?|annees?|years?)\\b");
+    private static final Pattern DURATION=Pattern.compile("(?<![a-z0-9.,])([0-9]{1,4}(?:[.,][0-9]{1,4})?|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|one|two|three|four|five|seven|eight|nine|ten|eleven|twelve)\\s*(mois|months?|ans?|annees?|years?)\\b");
     private static final Map<String,Integer> WORDS=Map.ofEntries(Map.entry("un",1),Map.entry("une",1),Map.entry("deux",2),Map.entry("trois",3),Map.entry("quatre",4),Map.entry("cinq",5),Map.entry("six",6),Map.entry("sept",7),Map.entry("huit",8),Map.entry("neuf",9),Map.entry("dix",10),Map.entry("onze",11),Map.entry("douze",12),Map.entry("one",1),Map.entry("two",2),Map.entry("three",3),Map.entry("four",4),Map.entry("five",5),Map.entry("seven",7),Map.entry("eight",8),Map.entry("nine",9),Map.entry("ten",10),Map.entry("eleven",11),Map.entry("twelve",12));
 
     record Seen(boolean newRequest,boolean readRequest,String amount,Integer months,boolean ambiguous) {
@@ -41,14 +41,22 @@ final class CreditIntent {
         if(d.find()){
             String text=d.group(1),unit=d.group(2);
             try{
-                int n=text.matches("[0-9]+")?Integer.parseInt(text):WORDS.get(text);
-                if(!unit.equals("mois")&&!unit.startsWith("month")) n=Math.multiplyExact(n,12);
+                BigDecimal duration=text.matches("[0-9]+(?:[.,][0-9]+)?")?new BigDecimal(text.replace(',','.')):BigDecimal.valueOf(WORDS.get(text));
+                boolean inMonths=unit.equals("mois")||unit.startsWith("month");
+                if(inMonths && text.matches(".*[.,].*")) throw new IllegalArgumentException("Fractional month notation is unsupported");
+                int n=(inMonths?duration:duration.multiply(BigDecimal.valueOf(12))).intValueExact();
                 months=n>=1&&n<=600?n:null;
             }catch(RuntimeException ex){months=null;}
             ambiguous|=months==null||d.find();
         }
         // Multiple undeclared quantities or mixed read / write wording are never prepared automatically.
         return new Seen(fresh,read,amount,months,ambiguous);
+    }
+    static boolean bareNumeric(String raw){return normalize(raw).matches("[0-9][0-9 . ,]*");}
+    static Integer bareMonths(String raw){
+        String value=normalize(raw);
+        if(!value.matches("[0-9]{1,3}"))return null;
+        int n=Integer.parseInt(value);return n>=1&&n<=600?n:null;
     }
     static String normalize(String s){
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}","").toLowerCase(Locale.ROOT)

@@ -6,6 +6,7 @@
 
 - `EBANK_AI_ENABLED=false` : désactivé par défaut, sans blocage bancaire.
 - `EBANK_AI_PROVIDER=ollama`, `EBANK_AI_MODEL=qwen2.5:7b`, `EBANK_OLLAMA_URL=http://localhost:11434` : Ollama local; Docker peut utiliser `http://host.docker.internal:11434`. L'agent n'accepte pas une URL Ollama externe.
+- `EBANK_AI_NUM_CTX=4096`, `EBANK_AI_NUM_PREDICT=128`, `EBANK_AI_KEEP_ALIVE=15m` : contexte, plafond de génération et durée de résidence du modèle local. La résidence reste finie; aucun préchargement automatique ni téléchargement au démarrage. Ajuster selon la RAM disponible.
 - `EBANK_AI_MCP_URL=http://mcp-server:8062/ai-mcp`, `MCP_AI_SECRET`, `MCP_AI_CONFIRM_SECRET`, `EBANK_AI_BOT_KEY` : trois secrets privés distincts, au moins 32 caractères. La confirmation machine est exclusivement transmise par le serveur, jamais au modèle.
 - `EBANK_ISSUER`, `EBANK_JWKS`, `EUREKA_URL` : URLs internes dédiées, comme les autres services.
 - `EBANK_AI_TIMEOUT_SECONDS=90`, `EBANK_AI_MCP_TIMEOUT_SECONDS=8`, `EBANK_AI_SESSION_TTL_SECONDS=600`, `EBANK_AI_CONFIRM_TTL_SECONDS=180`.
@@ -13,7 +14,7 @@
 
 ## Contrat REST
 
-Authentification Bearer Keycloak avec audience ebank-api, issuer et typ Bearer vérifiés; une seule des trois autorités métier. Le client crée un UUID aléatoire propre à la session affichée. La mémoire serveur est en RAM (aucun historique permanent), bornée (256 sessions globales, 8 par acteur, 6 questions récentes) et liée au sujet, issuer, session Keycloak et rôle. Toute opération préparée expire après 180s par défaut. Confirmer uniquement via le bouton dédié et le couple sessionId/operationId ; les champs supplémentaires (montant, durée, rôle, identité) sont rejetés. Aucun texte du chat, même « confirme », ne soumet. Répétition après succès renvoie la réponse enregistrée; après erreur de transport le résultat est déclaré incertain et l'opération est consommée sans retry automatique. Un redémarrage annule toute préparation en RAM — l'historique bancaire et les notifications restent dans leurs services.
+Authentification Bearer Keycloak avec audience ebank-api, issuer et typ Bearer vérifiés; une seule des trois autorités métier. Le client crée un UUID aléatoire propre à la session affichée. La mémoire serveur est en RAM (aucun historique permanent), bornée (256 sessions globales, 8 par acteur, 3 questions récentes, 240 caractères chacune) et liée au sujet, issuer, session Keycloak et rôle. Toute opération préparée expire après 180s par défaut. Confirmer uniquement via le bouton dédié et le couple sessionId/operationId ; les champs supplémentaires (montant, durée, rôle, identité) sont rejetés. Aucun texte du chat, même « confirme », ne soumet. Répétition après succès renvoie la réponse enregistrée; après erreur de transport le résultat est déclaré incertain et l'opération est consommée sans retry automatique. Un redémarrage annule toute préparation en RAM — l'historique bancaire et les notifications restent dans leurs services.
 
 ```
 POST /api/ai/chat {"sessionId":"<UUID>","message":"Quel est mon solde total ?"}
@@ -25,9 +26,15 @@ DELETE /api/ai/session?sessionId=<UUID>
 Réponses JSON : sessionId, reply, pending (operationId, amount, durationMonths, expiresAt) ou null, data (données métier vérifiées) ou null, status (OK, NEEDS_CONFIRMATION, CLARIFY, OFFLINE, UNAVAILABLE, INVALID, CANCELLED, CONFIRMED, EXPIRED, UNCERTAIN).
 En mode Telegram, seuls historique, statut, préparation et soumission confirmée par le bot sont autorisés. La clé bot interne est différente et le numéro Telegram doit provenir du vrai message privé reçu par le bot. BindingId est vérifié par MCP à chaque action et inclus dans le propriétaire de la session (une nouvelle association ne peut reprendre une ancienne proposition). Aucun identifiant Telegram ou JWT n'est accessible au LLM. Ne pas exposer /internal/ai/telegram via Gateway.
 
+La durée accepte les années décimales uniquement lorsque la conversion en mois donne un entier exact (1,5 ans ou 1.5 years → 18 mois). Les mois fractionnaires sont refusés. Après la question de durée, une réponse numérique seule est interprétée en mois si le montant est déjà connu; elle ne remplace jamais le montant. Une demande explicite nouvelle efface les valeurs partielles. La confirmation est toujours séparée.
+
 ## Documentation
 
 Swagger direct (isolé uniquement) : /swagger-ui.html ; OpenAPI /v3/api-docs. Collection Postman dans `postman/Ebank-AI.postman_collection.json`. Configurez `baseUrl` et fournissez un jeton de test via variable privée de l'outil client (jamais de jeton dans la collection). Les exemples utilisent des montants fictifs.
+
+## Mesure de latence en QA fictive
+
+`python qa/benchmark_local_fixture.py --fixture <fichier-prive-fixture.json> --out <rapport.json>` mesure de vrais appels REST/ChatClient/MCP en loopback avec les APIs aval fictives dédiées (agent :18865, fixture :18862). Avant chaque appel, la résidence est observée via Ollama local; un modèle déjà chargé ne peut pas être présenté comme un démarrage à froid. Le script ne décharge jamais un modèle et ne soumet aucun crédit. Le délai froid précédent n’est pas une comparaison contrôlée; seuls les nouveaux essais réellement mesurés pourront établir un gain.
 
 ## Vérification
 

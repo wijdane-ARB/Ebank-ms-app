@@ -195,4 +195,42 @@ class ConversationServiceTest {
         Pending p=service.chat(A,SESSION,"2300 DH").pending();
         assertNotNull(p);assertEquals("2300.00",p.amount());assertEquals(6,p.durationMonths());assertEquals(0,submits.get());
     }
+
+    @Test void decimalYearsExactAndFractionalMonthsRejected(){
+        for(String duration:List.of("1,5 ans","1.5 ans","1.5 years")){
+            assertEquals(new Draft("1250.00",18),CreditIntent.inspect("Je veux un crédit de 1250 DH sur "+duration).complete(),duration);
+        }
+        assertEquals(new Draft("1250.00",3),CreditIntent.inspect("Je veux un crédit de 1250 DH sur 0,25 an").complete());
+        for(String duration:List.of("1,5 mois","1.5 months","1,0 mois","1,1 an","2.25 mois","-1,5 ans","0 an","51 ans")){
+            var parsed=CreditIntent.inspect("Je veux un crédit de 1250 DH sur "+duration);
+            assertTrue(parsed.ambiguous(),duration);assertNull(parsed.complete(),duration);
+        }
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"1250.00\",\"durationMonths\":18}");
+        Pending p=service.chat(A,SESSION,"Je veux un crédit de 1250 DH sur 1,5 ans.").pending();
+        assertNotNull(p);assertEquals(18,p.durationMonths());assertEquals(0,submits.get());
+    }
+    @Test void numericDurationReplyDoesNotOverwriteAmount(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un crédit de 1250 DH.").status());
+        for(String invalid:List.of("1,5","0","601")){
+            assertEquals("CLARIFY",service.chat(A,SESSION,invalid).status());
+            assertEquals(0,reads.get());
+        }
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"1250.00\",\"durationMonths\":18}");
+        Pending p=service.chat(A,SESSION,"18").pending();
+        assertNotNull(p);assertEquals("1250.00",p.amount());assertEquals(18,p.durationMonths());assertEquals(0,submits.get());
+    }
+    @Test void numericAmountReplyWhenDurationIsAlreadyKnown(){
+        assertEquals("CLARIFY",service.chat(A,SESSION,"Je veux un crédit sur 18 mois.").status());
+        behavior=callbacks->call(callbacks,"prepare_credit","{\"amount\":\"1250.00\",\"durationMonths\":18}");
+        Pending p=service.chat(A,SESSION,"1250").pending();
+        assertNotNull(p);assertEquals("1250.00",p.amount());assertEquals(18,p.durationMonths());
+    }
+    @Test void conciseReadRoutingRetainsModelCallAndRoleBoundary(){
+        behavior=c->{assertEquals(List.of("my_balance"),c.stream().map(x->x.getToolDefinition().name()).toList());call(c,"my_balance","{}");};
+        assertEquals("OK",service.chat(A,SESSION,"Quel est mon solde ?").status());
+        behavior=c->assertFalse(c.stream().anyMatch(x->x.getToolDefinition().name().equals("my_balance")));
+        service.chat(ADVISOR,SESSION,"Quel est mon solde ?");
+        service.chat(Actor.telegram(999L,UUID.randomUUID()),SESSION,"Quel est mon solde ?");
+        assertEquals(1,reads.get());assertEquals(0,submits.get());
+    }
 }

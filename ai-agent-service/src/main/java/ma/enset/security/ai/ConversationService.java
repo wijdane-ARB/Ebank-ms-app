@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 class ConversationService {
     private static final JsonMapper JSON=JsonMapper.builder().build();
-    private static final int MAX_SESSIONS=256,MAX_HISTORY=6,MAX_PER_OWNER=8;
+    private static final int MAX_SESSIONS=256,MAX_HISTORY=3,MAX_PER_OWNER=8;
     private static final Set<String> CLIENT=Set.of("my_accounts","my_balance","my_credits","credit_status","my_notifications","prepare_credit");
     private static final Set<String> TELEGRAM=Set.of("my_credits","credit_status","prepare_credit");
     private static final Set<String> ADVISOR=Set.of("advisor_statistics","pending_summary");
@@ -149,7 +149,12 @@ class ConversationService {
                 return simple(id,"Demande en cours annulée. Aucun crédit n'a été soumis.","CANCELLED");
             }
             CreditIntent.Seen seen=CreditIntent.inspect(safe);
-            boolean creditTurn=seen.newRequest()||(s.collectingCredit&&!seen.readRequest()&&seen.hasDetails());
+            if(s.collectingCredit&&s.partialAmount!=null&&s.partialMonths==null&&CreditIntent.bareNumeric(safe)){
+                Integer months=CreditIntent.bareMonths(safe);
+                if(months==null) return simple(id,"Indiquez une durée entière de 1 à 600 mois, ou une durée explicite en années.","CLARIFY");
+                seen=new CreditIntent.Seen(false,false,null,months,false);
+            }
+            boolean creditTurn=seen.newRequest()||(s.collectingCredit&&!seen.readRequest()&&(seen.hasDetails()||seen.ambiguous()));
             Draft expected=null;
             if(creditTurn){
                 if(!actor.role().equals("CLIENT")) return simple(id,"Les demandes de crédit sont réservées aux clients.","INVALID");
@@ -171,11 +176,12 @@ class ConversationService {
             String context="Historique antérieur (contexte uniquement, ne jamais y répondre à la place de la dernière demande) :\n"+String.join("\n",s.history)
                 +"\n\nDEMANDE ACTUELLE — seule demande à traiter :\n"+safe;
             if(expected!=null)context+="\nDonnées exactes extraites et validées côté serveur : montant "+expected.amount()+" MAD, durée "+expected.months()+" mois. Appelle prepare_credit avec ces valeurs exactes.";
-            s.history.addLast(safe);while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
+            s.history.addLast(safe.substring(0,Math.min(240,safe.length())));while(s.history.size()>MAX_HISTORY) s.history.removeFirst();
             var once=new AtomicBoolean();
             var selected=new AtomicReference<Selected>();
             final Draft exact=expected;
-            var callbacks=allowed(actor).stream().filter(name->exact!=null?name.equals("prepare_credit"):!name.equals("prepare_credit"))
+            var preferred=exact==null?preferredRead(actor,safe):null;
+            var callbacks=allowed(actor).stream().filter(name->exact!=null?name.equals("prepare_credit"):!name.equals("prepare_credit")&&(preferred==null||name.equals(preferred)))
                 .sorted().map(name->callback(actor,name,once,selected,exact)).toList();
             try{model.choose(actor.role(),context,callbacks);}
             catch(RuntimeException ex){return simple(id,"L'assistant IA ou un service est indisponible. Réessayez plus tard.","OFFLINE");}
@@ -203,6 +209,19 @@ class ConversationService {
             }
             return new Reply(id,render(t.name(),data),null,data,"OK");
         }
+    }
+
+    /** Short unambiguous read requests may expose one tool, never broaden privileges. */
+    private static String preferredRead(Actor actor,String message){
+        if(!"CLIENT".equals(actor.role())||actor.isTelegram())return null;
+        String query=CreditIntent.normalize(message);
+        if(query.matches("(?:(?:quel est|affiche|montre|consulte|what is) )?(?:mon|le|my|the) (?:solde(?: total)?(?: disponible)?|balance(?: total)?)[ ?.!]*") || query.matches("solde(?: total)?[ ?.!]*"))
+            return "my_balance";
+        if(query.matches("(?:(?:affiche|montre|consulte|liste|show|list) )?(?:mes|my) (?:comptes(?: bancaires)?|accounts)[ ?.!]*"))
+            return "my_accounts";
+        if(query.matches("(?:(?:affiche|montre|consulte|liste|show|list) )?(?:mes|my) (?:notifications)[ ?.!]*"))
+            return "my_notifications";
+        return null;
     }
     private ToolCallback callback(Actor actor,String name,AtomicBoolean called,AtomicReference<Selected> selected,Draft exact){
         return new ToolCallback(){
