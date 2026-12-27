@@ -50,7 +50,7 @@ Les lectures non vides ont réellement passé le test (15,514 s, statut 53,245 s
 
 ### Réseau Telegram dédié, état distinct
 
-[Procédure complète](TELEGRAM_AI_LIVE_QA.md). Préflight getMe, absence de webhook et zéro update en attente vérifiés. La recette externe reste en cours; activer uniquement le bot dédié QA sur autorisation distincte via `Start-AiTelegramQa.ps1 -Action Enable -ConfirmLiveQa`. Ne jamais ouvrir le bot officiel ou partager un token. La liaison fictive et le MCP interne déjà vérifiés sont des tests différents. Ne pas déclarer la réussite externe avant les messages et contrôles réels.
+[Procédure complète](TELEGRAM_AI_LIVE_QA.md). Préflight getMe, absence de webhook et zéro update en attente vérifiés. La recette externe est bloquée : autorisation Desktop expirée et pile QA arrêtée; activer uniquement le bot dédié QA sur autorisation distincte via `Start-AiTelegramQa.ps1 -Action Enable -ConfirmLiveQa`. Ne jamais ouvrir le bot officiel ou partager un token. La liaison fictive et le MCP interne déjà vérifiés sont des tests différents. Ne pas déclarer la réussite externe avant les messages et contrôles réels.
 
 Swagger/OpenAPI JSON: GET `/api/ai/openapi` par le Gateway avec JWT autorisé; Swagger UI du microservice est interne au réseau. Collection Postman [`Ebank_AI_QA.postman_collection.json`](Ebank_AI_QA.postman_collection.json): uniquement port 14500. Renseigner localement des access tokens courts issus d'une session QA légitime (pas de grant=password ajouté, pas de stockage des secrets dans le dépôt); ne jamais exécuter la collection en bloc: le POST de confirmation est une écriture fictive réelle, volontaire, à exécuter manuellement après lecture du résumé. Effacer les tokens avant export de la collection.
 

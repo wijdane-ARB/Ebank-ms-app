@@ -1,1 +1,8 @@
-Verified restoration UTC: 12/27/2026 15:58:29 QA stopped: True Originally running development containers restored: 20/20 Official E-Bank services running: 13 Previously paused Airflow services still paused: 3 QA named volumes retained: 6 No volumes removed. No push, merge or official deployment replacement.
+Verified restoration UTC: 2026-12-27T15:58:29Z
+QA stopped: true (14 steady services)
+Originally running development containers restored: 20/20
+Official E-Bank services running: 13; official HTTP localhost:4200 returned 200
+Previously paused Airflow services still paused: 3
+QA named volumes retained: 6
+Dedicated QA Telegram getMe/no webhook/zero pending updates verified; external chat UI approval expired, no real association/messages/credit request in this extension. Final token blank.
+No volume removed; no push, merge or official deployment replacement.
