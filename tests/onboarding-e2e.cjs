@@ -6,7 +6,8 @@ const {execFileSync,spawnSync}=require('node:child_process');
 const {randomUUID,randomBytes,createHash}=require('node:crypto');
 const {resolve,join}=require('node:path');
 const {chromium}=require('playwright-core');
-const springAi=process.argv[2]==='--spring-ai';
+const persistenceOnly=process.argv[2]==='--spring-ai-persistence';
+const springAi=process.argv[2]==='--spring-ai'||persistenceOnly;
 const project=springAi?'ebank-spring-ai-qa':'ebank-secure-onboarding-qa';
 const web=springAi?'http://localhost:14500':'http://localhost:14400', kc=springAi?'http://localhost:28500':'http://localhost:28400';
 const capture=resolve(process.env.EBANK_SCREENSHOTS||'.qa-screenshots/onboarding');
@@ -308,4 +309,41 @@ async function run(){
     pass('no temporary passwords, changed password or onboarding service secret found in QA logs');
   } finally {await b.close();}
 }
-run().catch(e=>{console.error('FAIL stage: '+stage+' ('+e.name+') '+(String(e.message).match(/^(GET|POST|DELETE) \/api\/[a-zA-Z0-9/-]+ HTTP \d+; expected [0-9/]+$/)?.[0]||'see stage; sensitive values omitted'));process.exitCode=1;});
+async function verifyExistingPersistence(){
+  preflight();
+  await fs.mkdir(capture,{recursive:true});
+  const b=await chromium.launch({executablePath:process.env.EBANK_CHROMIUM||undefined,headless:true,chromiumSandbox:false});
+  try {
+    stage='existing data before restart';
+    const admin=await login(b,'gestionnaire',process.env.EBANK_GESTIONNAIRE_PASSWORD);
+    const amal=await login(b,'amal',process.env.EBANK_AMAL_PASSWORD);
+    const samir=await login(b,'samir',process.env.EBANK_SAMIR_PASSWORD);
+    const canonical=x=>Array.isArray(x)?x.map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+    const digest=x=>createHash('sha256').update(JSON.stringify(canonical(x))).digest('hex');
+    async function snapshot(){
+      const bankCustomers=await customers(admin.token);
+      const identities=await statusList(admin.token);
+      const allAccounts=[];
+      for(const c of bankCustomers) allAccounts.push(...await api(admin.token,'GET','/api/accounts/customer/'+c.id));
+      const personal=[];
+      for(const actor of [amal,samir]){
+        personal.push({me:await api(actor.token,'GET','/api/customers/me'),accounts:await api(actor.token,'GET','/api/accounts'),credits:await api(actor.token,'GET','/api/credits/page?page=0&size=100'),notifications:await api(actor.token,'GET','/api/notifications')});
+      }
+      return {fingerprint:digest({bankCustomers,identities,allAccounts,personal}),customers:bankCustomers.length,accounts:allAccounts.length};
+    }
+    const before=await snapshot();
+    stage='isolated H2 service restart';
+    const customer=idFor('customer'),accounts=idFor('ebank-service');
+    docker(['restart',customer,accounts]);
+    await healthy(customer);await healthy(accounts);
+    // Discovery may advertise a healthy service before the Gateway refreshes its registry.
+    // Only harmless GET snapshots are retried, never a mutation.
+    const after=await poll(()=>snapshot().catch(()=>null),x=>x&&x.fingerprint===before.fingerprint,180000);
+    assert.deepEqual(after,before);
+    pass('all banking customers, linked identities, accounts and two owner snapshots identical after scoped restart');
+    console.log('PASS canonical SHA-256 unchanged; customers='+after.customers+' accounts='+after.accounts+'; no writes');
+    await shot(admin.page,'persistence-admin');
+    await shot(amal.page,'persistence-client');
+  } finally { await b.close(); }
+}
+(persistenceOnly?verifyExistingPersistence():run()).catch(e=>{console.error('FAIL stage: '+stage+' ('+e.name+') '+(String(e.message).match(/^(GET|POST|DELETE) \/api\/[a-zA-Z0-9/-]+ HTTP \d+; expected [0-9/]+$/)?.[0]||'see stage; sensitive values omitted'));process.exitCode=1;});
