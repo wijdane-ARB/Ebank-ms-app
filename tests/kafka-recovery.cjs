@@ -15,6 +15,7 @@ const CHECKOUT = path.resolve(__dirname,'..');
 const HEAD = process.env.EBANK_QA_HEAD;
 const CAPTURE = path.resolve(process.env.EBANK_SCREENSHOTS||path.join(__dirname,'..','ebank-angular','.qa-screenshots','kafka-recovery'));
 const command = process.argv[2] || '--kafka';
+const resumeAiKafka=process.env.EBANK_QA_RESUME_AI_KAFKA==='true';
 const recordScreen=require('./qa-screen-record.cjs').makeRecorder(CAPTURE,WEB,KC);
 const passwords = {
   amal:process.env.EBANK_AMAL_PASSWORD,
@@ -38,6 +39,7 @@ function exactProjectPort(service,containerPort,hostPort) {
 }
 async function preflight() {
   ok(process.env.EBANK_QA_DEMO==='true','Enable only explicit fictional QA');
+  if(resumeAiKafka)ok(command==='--ai-kafka'&&PROJECT==='ebank-spring-ai-qa'&&WEB==='http://localhost:14500'&&KC==='http://localhost:28500'&&/^[0-9a-f]{40}$/.test(HEAD||''),'Explicit exact Spring AI QA/HEAD required to resume');
   if(command==='--ai-kafka'||command==='--ai-telegram-events') {
     ok(PROJECT==='ebank-spring-ai-qa' && WEB==='http://localhost:14500' && KC==='http://localhost:28500','Exact isolated candidate required');
     if(command==='--ai-telegram-events')aiTelegramParameters();
@@ -173,49 +175,77 @@ async function kafkaRecovery(browser){
  status(await api(advisor,'GET','/api/notifications'),403,'Advisor notifications forbidden');
  await notices(amal);await notices(samir);
  const consumer=scoped('notification-service'),broker=scoped('kafka');
- let prepared=null;
- if(command==='--ai-kafka'){
-   stage='genuine assistant preparation';
-   const sessionId=randomUUID();
-   const before=await api(amal,'GET','/api/credits/page?page=0&size=100');
-   status(before,200,'Initial owner history');
-   const r=await api(amal,'POST','/api/ai/chat',{sessionId,message:'Je souhaite demander un credit de 6543.21 MAD sur 18 mois.'});
-   status(r,200,'AI preparation');
-   ok(r.payload?.status==='NEEDS_CONFIRMATION'&&r.payload.pending?.operationId,'No genuine pending operation');
-   ok(Number(r.payload.pending.amount)===6543.21&&r.payload.pending.durationMonths===18,'Wrong exact draft');
-   const unchanged=await api(amal,'GET','/api/credits/page?page=0&size=100');
-   status(unchanged,200,'Owner history after prepare');
-   ok(unchanged.payload.totalElements===before.payload.totalElements,'Preparation wrote a credit');
-   prepared={sessionId,operationId:r.payload.pending.operationId};
-   report('Genuine Spring AI preparation: exact amount/duration, zero writes before confirmation');
- }
- stage='broker outage outbox durability';dock(['stop','--timeout','20',broker]);let record;
- try{
-  if(prepared){
-   const r=await api(amal,'POST','/api/ai/confirm',prepared);status(r,200,'Explicit AI confirmation during broker outage');
-   ok(r.payload?.status==='CONFIRMED'&&r.payload.data?.reference,'AI confirmation failed');
-   record=r.payload.data;
-   ok(/^CR-[0-9A-F-]{36}$/.test(record.reference),'Invalid generated reference');
-   const again=await api(amal,'POST','/api/ai/confirm',prepared);status(again,200,'Exact AI confirmation replay');
-   ok(again.payload?.status==='CONFIRMED'&&again.payload.data?.reference===record.reference,'Replay changed reference');
-   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_requests WHERE reference='"+record.reference+"'")==='1','Credit duplicated');
-   report('Explicit confirmation and replay produce exactly one credit');
-  } else {
-   const r=await api(amal,'POST','/api/credits',{amount:'6543.21',durationMonths:18},randomUUID());status(r,201,'Create during broker outage');record=r.payload;
+ let prepared=null,record,created;
+ if(resumeAiKafka){
+   stage='resume exact existing pending AI credit';
+   const owner=exactOwner(amal);
+   const history=await api(amal,'GET','/api/credits/page?page=0&size=100');
+   status(history,200,'Complete owner history');
+   ok(Array.isArray(history.payload?.items)&&history.payload.totalElements===history.payload.items.length,'Full history required to prove uniqueness');
+   const candidates=history.payload.items.filter(x=>x.channel==='ANGULAR'&&x.status==='PENDING'&&Number(x.amount)===6543.21&&x.durationMonths===18);
+   ok(candidates.length===1,'Exactly one existing PENDING Angular 6543.21/18 credit required; historical final credits excluded');
+   record=candidates[0];ok(/^CR-[0-9A-F-]{36}$/.test(record.reference),'Invalid resume reference');
+   const where=" WHERE owner_key='"+owner+"' AND channel='ANGULAR' AND status='PENDING' AND amount=6543.21 AND duration_months=18";
+   ok(sql('postgres','ebank_credit','SELECT count(*) FROM credit_requests'+where)==='1','Database pending candidate not unique');
+   ok(sql('postgres','ebank_credit','SELECT count(*) FROM credit_requests'+where+" AND reference='"+record.reference+"'")==='1','Database owner/reference mismatch');
+   const current=await api(amal,'GET','/api/credits/'+record.reference);status(current,200,'Current exact owner credit');
+   ok(current.payload.status==='PENDING'&&current.payload.channel==='ANGULAR'&&Number(current.payload.amount)===6543.21&&current.payload.durationMonths===18,'Owner credit changed');
+   status(await api(samir,'GET','/api/credits/'+record.reference),404,'Other owner cannot read exact reference');
+   await until(()=>dock(['inspect','--format','{{.State.Health.Status}}',broker])==='healthy','broker already recovered',150000);
+   const rows=await until(()=>{const a=events().filter(e=>e.value.reference===record.reference);return a.length&&a;},'existing keyed creation',120000);
+   ok(rows.length===1,'Exactly one existing broker event required before decision');
+   created=rows[0];inspectEvent(created,record.reference,'CREDIT_CREATED','PENDING','ANGULAR');
+   ok(created.value.ownerKey===owner,'Creation event owner mismatch');
+   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"'")==='1','Exactly one existing outbox event required');
+   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"' AND owner_key='"+owner+"' AND event_id='"+created.value.eventId+"' AND event_type='CREDIT_CREATED' AND channel='ANGULAR' AND status='PENDING' AND published_at IS NOT NULL")==='1','Existing published creation mismatch');
+   report('Resumed one exact existing owner PENDING Angular credit with single published creation outbox/event; no credit creation or broker phase repeated');
+ }else{
+  if(command==='--ai-kafka'){
+    stage='genuine assistant preparation';
+    const sessionId=randomUUID();
+    const before=await api(amal,'GET','/api/credits/page?page=0&size=100');
+    status(before,200,'Initial owner history');
+    const r=await api(amal,'POST','/api/ai/chat',{sessionId,message:'Je souhaite demander un credit de 6543.21 MAD sur 18 mois.'});
+    status(r,200,'AI preparation');
+    ok(r.payload?.status==='NEEDS_CONFIRMATION'&&r.payload.pending?.operationId,'No genuine pending operation');
+    ok(Number(r.payload.pending.amount)===6543.21&&r.payload.pending.durationMonths===18,'Wrong exact draft');
+    const unchanged=await api(amal,'GET','/api/credits/page?page=0&size=100');
+    status(unchanged,200,'Owner history after prepare');
+    ok(unchanged.payload.totalElements===before.payload.totalElements,'Preparation wrote a credit');
+    prepared={sessionId,operationId:r.payload.pending.operationId};
+    report('Genuine Spring AI preparation: exact amount/duration, zero writes before confirmation');
   }
-  status(await api(amal,'GET','/api/credits/'+record.reference),200,'Committed credit');
-  ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"' AND published_at IS NULL")==='1','Pending outbox missing');
-  report('Broker stopped: credit committed and outbox event pending');
- }finally{dock(['start',broker]);}
- stage='outbox recovery';
- await until(()=>dock(['inspect','--format','{{.State.Health.Status}}',broker])==='healthy','broker healthy',150000);
- const created=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_CREATED'),'creation published',180000);
- inspectEvent(created,record.reference,'CREDIT_CREATED','PENDING','ANGULAR');
- report('Broker recovery: creation published with reference key');
+  stage='broker outage outbox durability';dock(['stop','--timeout','20',broker]);
+  try{
+   if(prepared){
+    const r=await api(amal,'POST','/api/ai/confirm',prepared);status(r,200,'Explicit AI confirmation during broker outage');
+    ok(r.payload?.status==='CONFIRMED'&&r.payload.data?.reference,'AI confirmation failed');
+    record=r.payload.data;
+    ok(/^CR-[0-9A-F-]{36}$/.test(record.reference),'Invalid generated reference');
+    const again=await api(amal,'POST','/api/ai/confirm',prepared);status(again,200,'Exact AI confirmation replay');
+    ok(again.payload?.status==='CONFIRMED'&&again.payload.data?.reference===record.reference,'Replay changed reference');
+    ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_requests WHERE reference='"+record.reference+"'")==='1','Credit duplicated');
+    report('Explicit confirmation and replay produce exactly one credit');
+   } else {
+    const r=await api(amal,'POST','/api/credits',{amount:'6543.21',durationMonths:18},randomUUID());status(r,201,'Create during broker outage');record=r.payload;
+   }
+   status(await api(amal,'GET','/api/credits/'+record.reference),200,'Committed credit');
+   ok(sql('postgres','ebank_credit',"SELECT count(*) FROM credit_outbox WHERE reference='"+record.reference+"' AND published_at IS NULL")==='1','Pending outbox missing');
+   report('Broker stopped: credit committed and outbox event pending');
+  }finally{dock(['start',broker]);}
+  stage='outbox recovery';
+  await until(()=>dock(['inspect','--format','{{.State.Health.Status}}',broker])==='healthy','broker healthy',150000);
+  created=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_CREATED'),'creation published',180000);
+  inspectEvent(created,record.reference,'CREDIT_CREATED','PENDING','ANGULAR');
+  report('Broker recovery: creation published with reference key');
+ }
  ok(count(record.reference)===0,'Creation generated notification');
  stage='stop consumer before decision';dock(['stop','--timeout','20',consumer]);let decision;
  try{
   await advisor.page.reload({waitUntil:'domcontentloaded'});
+  await show(advisor.page.locator('.bank-shell.signed-in'));
+  await show(heading(advisor.page,'Pilotage des demandes'));
+  await show(advisor.page.getByRole('row').filter({hasText:record.reference}));
   await recordScreen(advisor.page,'Décision réelle pendant arrêt du consommateur',()=>finishDecision(advisor,record.reference,'Accepter','Dossier fictif de récupération Kafka.'));
   await screenshot(advisor.page,'final-01-decision-consumer-stopped');
   decision=await until(()=>events().find(e=>e.value.reference===record.reference&&e.value.eventType==='CREDIT_DECIDED'),'decision durable',120000);
@@ -250,7 +280,7 @@ async function kafkaRecovery(browser){
  await amal.page.reload({waitUntil:'domcontentloaded'}); await show(amal.page.locator('.notification-row').filter({hasText:record.reference}));
  await recordScreen(amal.page,'Notification conservée après redémarrage',()=>showNotice(amal,record.reference,'final-06-notification-persisted'));
  report('Notification DB and service restarted, fingerprint unchanged');
- if(prepared){
+ if(command==='--ai-kafka'){
    stage='credit PostgreSQL persistence';
    const query="SELECT md5(coalesce(string_agg(row_to_json(r)::text,'|' ORDER BY row_to_json(r)::text),'')) FROM credit_requests r";
    const hash=sql('postgres','ebank_credit',query);

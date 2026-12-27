@@ -18,6 +18,8 @@ function makeRecorder(captureDir,web,keycloak){
  const safeUrl=raw=>{try{const u=new URL(raw);return u.origin===origin&&!u.search&&!u.hash&&/^(?:\/client(?:\/credits)?|\/conseiller)\/?$/.test(u.pathname);}catch{return false;}};
  const assertSafe=async page=>{
    assert.ok(safeUrl(page.url()),'Recording restricted to authenticated banking UI');
+   await page.locator('.bank-shell.signed-in').waitFor({state:'visible',timeout:25000});
+   assert.ok(safeUrl(page.url()),'Recording origin changed while waiting for authenticated workspace');
    assert.ok(await page.locator('.bank-shell.signed-in').count()===1,'Authenticated workspace required');
    assert.equal(await page.locator('input[type=password],#username,#kc-login').count(),0,'Credential form never recorded');
  };
