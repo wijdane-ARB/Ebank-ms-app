@@ -75,31 +75,38 @@ connectez jamais un compte bancaire officiel à ce bot.
 
 Le correctif `9fb92f8e95db7322b680ff6b8722d0ecbd8dfa1b` a été vérifié par tests et sondes internes réelles : deux associations persistées, `/status` MCP authentifié et vérification binding côté agent; 24/24 tests bot, 8/8 MCP, 40/40 Agent, empreintes privées identiques avant/après. Ce n'est pas une preuve de conversation réseau finale. Voir [le rapport](evidence/telegram-association-correction-20261227.md). Un `/start` normal ou avec ancien lien profond ne doit plus réinitialiser la session d'une identité liée. Une erreur d'autorisation 401/403 n'est pas une preuve de révocation : vérifier l'état LINKED ou UNLINKED dans le service autoritatif et distinguer panne/mauvais contrat. Ne pas supprimer, révoquer ou recréer une association QA pendant ce diagnostic; ne pas effacer les mises à jour en attente ni relancer une confirmation incertaine. Conserver la session et l'historique, examiner seulement les diagnostics agrégés autorisés.
 
-## Scénarios réels à exécuter et vérifier
+## Scénario manuel restant, compte QA déjà associé
 
-Les actions Telegram ci-dessous sont faites par la personne connectée dans la
-conversation privée ; ne pas utiliser de bot secondaire, ni simuler des
-updates Telegram pour revendiquer une preuve réelle. Chaque assertion reste
-**non vérifiée** tant que le scénario n'a pas effectivement été exécuté.
+Les actions réseau ci-dessous doivent venir de la personne connectée, dans la conversation privée du bot QA dédié. **Conserver l'association existante : aucun nouveau lien, aucun code à partager.** Les tests internes synthétiques réalisés ne constituent pas une conversation externe. Pour cette recette les montants sont fictifs, les captures uniquement de la conversation QA, sans autre chat, identifiant privé ou code. Ne jamais envoyer de nouveau une demande après un résultat incertain avant d'en vérifier l'historique.
 
-| Scénario | Action dans le bot QA | Critère (portail QA et bot) |
+| Ordre | Action utilisateur réelle à effectuer | Critère |
 |---|---|---|
-| Lecture privée | `mes crédits`, puis `et le statut ?` | Réponses du véritable assistant et données propres au client |
-| Brouillon IA | « Je souhaite demander un crédit de 1500 MAD sur 12 mois » | Résumé exact, boutons Confirmer et Annuler ; nombre de crédits inchangé |
-| Texte non autorisant | « oui » ou « confirme » dans le chat | Toujours le même brouillon ; aucune création |
-| Confirmation explicite | Cliquer **Confirmer** une seule fois | Une demande QA créée avec canal TELEGRAM, référence renvoyée et visible |
-| Rejeu | Cliquer à nouveau le même bouton, puis `/status` | Aucun doublon ; référence unique |
-| Annulation | Nouvelle demande fictive de 1200 MAD sur 9 mois, puis **Annuler** | Nombre inchangé |
-| Secours classique | `/credit`, saisir 1800 puis 15, appuyer **Confirmer** | Demande QA classique visible avec canal TELEGRAM |
-| Consultation classique | `/status`, puis `/status <référence de test>` | Même état et même référence que le portail QA |
-| Isolation / révocation optionnelle | Utiliser une autre fixture non liée, uniquement si un test de révocation distinct est autorisé | Accès refusé, pas de données privées ; conserver l’association QA de la recette active. |
+| 1 | `/status` | Historique/statut propre, aucune création |
+| 2 | « Comment fonctionne une demande de crédit ? » puis « Et ensuite ? » | Explication du processus, aucun bouton de confirmation ni écriture |
+| 3 | « Je souhaite demander un crédit de 1586,41 MAD sur 18 mois. » | Récapitulatif exact ; si clarification nécessaire, fournir seulement montant/durée exacts |
+| 4 | Saisir « oui » puis cliquer **Annuler** | Le texte ne confirme rien ; annulation, zéro crédit ajouté |
+| 5 | « Je souhaite demander un crédit de 2678,53 MAD sur 30 mois. » | Si nécessaire, « 30 mois » au tour de durée ; récapitulatif exact, aucun crédit avant bouton |
+| 6 | Cliquer **Confirmer** une fois ; tester le même bouton s'il est encore visible et `/status` | Unique crédit QA TELEGRAM, PENDING ; rejeu sans doublon. Ne pas soumettre une autre demande si le bouton a disparu ou le résultat est incertain. |
+| 7 | Mode classique : `/credit`, saisir 3791.62 puis 6 ; vérifier résumé et cliquer **Confirmer** explicitement | Unique deuxième demande QA TELEGRAM PENDING, valeur 3 791,62 MAD/6 mois |
 
-Vérifiez également `/help` et `/cancel`. Un conseiller QA peut décider
-explicitement sur une demande fictive puis vérifier l'événement et la
-notification du seul client propriétaire. Ne pas laisser l'assistant décider
-d'un crédit.
+### Scénario exact demandé : décision TELEGRAM durant la panne du consommateur
+
+Après **confirmation réelle** de chacune des deux demandes et vérification qu'elle est encore PENDING, exécuter le harness dans la QA isolée avec les variables privées existantes (sans les imprimer). Il ne crée aucune demande Telegram et ne prétend pas prouver d'action utilisateur :
+
+```powershell
+Set-Location 'D:\E-Bank-Spring-AI-20261227'
+$env:EBANK_QA_TELEGRAM_CONFIRMED='true' # uniquement après l'action réelle de l'utilisateur
+$env:EBANK_QA_HEAD=(git rev-parse HEAD)
+# Variables QA de projet/ports et comptes déjà chargées en mémoire.
+node tests/kafka-recovery.cjs --ai-telegram-events 2678.53 30 ACCEPTED
+node tests/kafka-recovery.cjs --ai-telegram-events 3791.62 6 REJECTED
+```
+
+Pour la démo visuelle, prévoir un dossier de capture QA distinct par commande et `EBANK_QA_RECORD=true` ; les enregistrements n'incluent pas login, code, token ni référence non masquée. Ne pas présumer d'un crédit existant sur la base du montant : le harness exige exactement une demande propriétaire PENDING, existence d'un crédit Angular du même client, événement de création publié et zéro notification. Il arrête uniquement le consommateur QA, enregistre la vraie décision du conseiller, vérifie indicateurs et statut client, délai/événement Kafka durable et zéro notification, puis redémarre le consommateur en `finally`. Rejeu exact de la décision, lag zéro, une notification DB/API/UI et autre client isolé. Un crédit déjà terminal entraîne `OUTAGE_NOT_EXECUTED` : pas de faux PASS ni changement de décision. Procédure prête `fb71ef8`, **non exécutée faute de confirmation réseau de l'utilisateur**.
 
 ## Vérifier les commandes classiques pendant une panne de l'agent QA
+
+**Résultat actuel du secours interne (sans échange réseau Telegram)** : suite finale All EXIT 0 après correction du harness de readiness `3c2697f`. MCP réellement inaccessible : UNAVAILABLE 28,103 s ; Ollama inaccessible uniquement pour l'agent QA : OFFLINE 2,872 s ; banque ordinaire disponible. Sous fournisseur inaccessible, `/status`, `/cancel`, ancien callback sans écriture, consentement classique explicite puis confirmation/rejeu : un seul crédit TELEGRAM propriétaire et une seule création outbox publiée. Dépendances de cet essai rétablies, sans arrêt du modèle hôte. Cela ne constitue pas l'exécution du scénario réseau manuel ci-dessus. Le retest contextuel final a réussi (27,026 s / 42,755 s / 8,078 s). À 18:33:37 UTC, QA arrêtée, six volumes gardés, deux associations initiales intactes, 20 conteneurs tiers restaurés et 13 officiels conservés (HTTP 200). Le bot QA dédié est désormais arrêté; redémarrer uniquement la QA autorisée pour la prochaine recette manuelle, sans recréer l'association.
 
 **Ne jamais arrêter Ollama sur l'hôte ni l'agent officiel**. Après le parcours
 nominal, vérifiez la panne sur le seul conteneur agent QA par ID et labels :

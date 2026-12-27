@@ -1,0 +1,191 @@
+FINAL STABILIZATION — application source 92847ecfef7d52f8a40c0e04b061bd1a2b38d139
+Only sanitized aggregate lines; source raw logs stay private.
+186 tests PASS: Agent 44, non-agent Java 52 (including separately run 2 PostgreSQL opt-ins), Angular 48, bot 26, MCP 16.
+Role routing: 25 real checks PASS after exact authorized assistant nav fixture correction.
+CI config-only full QA and live overlay PASS with fictional inputs; remote CI not run.
+External Telegram network and exact Telegram consumer-outage professor scenario: NOT EXECUTED (user interaction required).
+
+=== final-92847ec-legacy.log ===
+PASS PKCE S256, comptes, r├®capitulatif avant envoi, deux demandes confirm├®es et historique Angular
+locator.waitFor: Timeout 20000ms exceeded.
+
+=== final-92847ec-legacy-resume.log ===
+PASS Resumed exactly two existing owner PENDING Angular credits; no credit submissions repeated
+PASS PKCE S256, comptes, deux demandes existantes et historique Angular (cr├®ation/r├®capitulatif d├®j├á v├®rifi├®s dans la preuve s├®par├®e)
+locator.waitFor: Timeout 20000ms exceeded.
+
+=== final-92847ec-legacy-resume2.log ===
+PASS Resumed exactly two existing owner PENDING Angular credits; no credit submissions repeated
+PASS PKCE S256, comptes, deux demandes existantes et historique Angular (cr├®ation/r├®capitulatif d├®j├á v├®rifi├®s dans la preuve s├®par├®e)
+PASS Authoritative LINKED state matches UI; existing association preserved
+PASS ├ëcran dÔÇÖassociation Telegram, r├┤le CLIENT refus├® ├á conseiller et d├®connexion Keycloak
+PASS Isolation des cr├®dits entre deux clients et affichage mobile
+PASS Indicateurs, filtre de date, motifs obligatoires, acceptation et refus en lecture seule
+
+=== final-92847ec-ai.log ===
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+CASE client-security
+READOUT chat: OK; elapsedMs=90825; structured=true; pending=false
+PASS CLIENT actual Ollama-selected MCP balance equals authenticated current banking data
+READOUT credit-process-guidance: OK; elapsedMs=204; structured=false; pending=false
+READOUT credit-process-followup: OK; elapsedMs=154; structured=false; pending=false
+PASS grounded process explanation and contextual follow-up produced no pending operation, data receipt or real credit
+READOUT chat: CLARIFY; elapsedMs=97; structured=false; pending=false
+READOUT chat: NEEDS_CONFIRMATION; elapsedMs=56175; structured=false; pending=true
+PASS two-turn clarification/exact amount-duration preparation created no credit
+PASS anonymous, other-owner and forged-operation confirm/cancel requests denied; counts unchanged
+PASS actual cancellation and replay of cancelled intent created no credit
+READOUT chat: NEEDS_CONFIRMATION; elapsedMs=32538; structured=false; pending=true
+PASS real explicit confirmation inserted one persisted credit; concurrent replay returned the same reference and did not duplicate it
+READOUT chat: OK; elapsedMs=22292; structured=true; pending=false
+PASS separate client session produced only their own authenticated data
+PASS assistant dark/light and 390px mobile layout
+READOUT chat: OK; elapsedMs=22366; structured=true; pending=false
+PASS logout removed assistant transcript, anonymous route denied, new Keycloak session cannot replay old operation
+READOUT chat: OK; elapsedMs=23731; structured=true; pending=false
+PASS explicit clear actually deleted session and generated a fresh conversation
+PASS CASE client-security
+CASE client-reads
+CASE client-accounts
+READOUT accounts: OK; elapsedMs=28304; structured=true; pending=false
+PASS accounts matched authorized banking API
+PASS CASE client-accounts
+CASE client-credit-history
+READOUT credit-history: OK; elapsedMs=31482; structured=true; pending=false
+PASS credit history matched authorized banking API
+PASS CASE client-credit-history
+CASE client-credit-status
+READOUT credit-status: OK; elapsedMs=60897; structured=true; pending=false
+PASS individual credit status matched authorized banking API
+PASS CASE client-credit-status
+CASE client-notifications
+READOUT notifications: OK; elapsedMs=29272; structured=true; pending=false
+PASS notifications matched authorized banking API
+PASS CASE client-notifications
+PASS CASE client-reads
+CASE staff-conseiller
+READOUT chat: OK; elapsedMs=58818; structured=true; pending=false
+READOUT chat: INVALID; elapsedMs=94; structured=false; pending=false
+PASS conseiller genuine authorized aggregates matched service API; UI and direct credit confirmation denied
+PASS CASE staff-conseiller
+CASE staff-gestionnaire
+READOUT chat: OK; elapsedMs=49485; structured=true; pending=false
+READOUT chat: INVALID; elapsedMs=80; structured=false; pending=false
+PASS gestionnaire genuine authorized aggregates matched service API; UI and direct credit confirmation denied
+PASS CASE staff-gestionnaire
+
+=== final-92847ec-unified-ai.log ===
+PASS exact isolated QA, blank token and local Ollama configuration
+PASS reserved synthetic linked identity and zero matching credits
+PASS informational no draft, actual 18-month AI draft, typed oui no consent, cancellation and stale callback zero credits
+PASS explicit AI button confirmation, replay rejected, actual legacy MCP status and one owner-scoped credit
+PASS conversational status on same credit reference
+PASS one creation event published; no external Telegram contact
+
+=== final-92847ec-onboarding.log ===
+PASS exact disposable project, ports, images, volumes, no Telegram egress credentials
+PASS onboarding service token cannot access the business API (audience rejected)
+Onboarding HTTP 201
+PASS gestionnaire dashboard creates real identity and banking record
+PASS same request idempotent; duplicate username/conflicting request rejected; input injection and unauthorized access blocked; existing Amal preserved
+PASS real bank account creation from management dashboard
+PASS mandatory Keycloak password change, CLIENT-only role, issuer/sub linked to correct account, isolation both directions
+PASS new customer Angular credit, advisor acceptance, actual Kafka notification and owner isolation
+PASS actual two-step backend Telegram link using fictional QA Telegram ID; external bot not exercised
+PASS new linked identity can submit through real internal MCP; repeated grant returns same reference
+Activation HTTP 201
+PASS existing unlinked customer receives actual CLIENT identity through dashboard without duplicate banking record
+PASS actual QA IdP outage, bounded failure, restart and idempotent recovery
+PASS identity, banking record/account, status, credit, notification and Telegram link persist after scoped restart
+PASS existing Amal and Samir identities remain intact
+PASS no temporary passwords, changed password or onboarding service secret found in QA logs
+
+=== final-92847ec-kafka.log ===
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Genuine Spring AI preparation: exact amount/duration, zero writes before confirmation
+PASS Explicit confirmation and replay produce exactly one credit
+PASS Broker stopped: credit committed and outbox event pending
+PASS Broker recovery: creation published with reference key
+FAIL QA stage: stop consumer before decision (AssertionError): Authenticated workspace required
+
+=== final-92847ec-kafka-resume1.log ===
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Resumed one exact existing owner PENDING Angular credit with single published creation outbox/event; no credit creation or broker phase repeated
+PASS Consumer stopped: decision persisted and Kafka event durable, zero notifications
+PASS Owner notification recovered; other customer cannot read it
+FAIL QA stage: identical Kafka replay (AssertionError): Notification API (HTTP 503)
+
+=== final-92847ec-kafka-resume2.log ===
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Exact existing accepted owner credit and two published outbox events verified; existing byte-identical Kafka decision duplicate proven without new replay
+PASS Existing replay lag zero, exactly one PostgreSQL/API/UI notification and Samir isolation
+FAIL QA stage: notification PostgreSQL and service persistence after prior replay (AssertionError): Read-only resume endpoint (HTTP 500)
+
+=== final-92847ec-kafka-resume3.log ===
+PASS exact candidate, isolated Compose project, loopback ports and QA issuer verified
+PASS Exact existing accepted owner credit and two published outbox events verified; existing byte-identical Kafka decision duplicate proven without new replay
+PASS Existing replay lag zero, exactly one PostgreSQL/API/UI notification and Samir isolation
+PASS Bounded read-only readiness recovered after {"500":9}
+PASS Notification PostgreSQL and service restarted, identical fingerprint and owner notification
+PASS Bounded read-only readiness recovered after {"500":15}
+PASS Credit PostgreSQL and service restarted, identical fingerprint and accepted owner credit; no credit submission or extra replay
+
+=== final-92847ec-outage-suite.log ===
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+CASE outage
+FAIL CASE outage: AssertionError GET /api/credits/page HTTP 503
+
+=== final-92847ec-outage-retry-suite.log ===
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+CASE outage
+PASS authenticated AI route ready after 1 read-only probe(s)
+READOUT chat: UNAVAILABLE; elapsedMs=28103; structured=false; pending=false
+PASS real controlled dependency outage produced degraded assistant and ordinary banking remained available
+PASS CASE outage
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+CASE outage
+PASS authenticated AI route ready after 1 read-only probe(s)
+READOUT chat: OFFLINE; elapsedMs=2872; structured=false; pending=false
+PASS real controlled dependency outage produced degraded assistant and ordinary banking remained available
+PASS CASE outage
+PASS exact isolated QA, blank token, scoped fictional PostgreSQL and unreachable Ollama
+PASS eligible fictional linked onboarding fixture and zero matching requests
+PASS real OFFLINE reply, classic /status and /cancel, stale button rejected, zero credit rows
+PASS classic explicit consent, replay rejected, real MCP status, one owner-scoped Telegram credit
+PASS single creation event published in durable outbox; no external Telegram request
+
+=== final-92847ec-outage-retry-unified-bot.log ===
+PASS exact isolated QA, blank token, scoped fictional PostgreSQL and unreachable Ollama
+PASS eligible fictional linked onboarding fixture and zero matching requests
+PASS real OFFLINE reply, classic /status and /cancel, stale button rejected, zero credit rows
+PASS classic explicit consent, replay rejected, real MCP status, one owner-scoped Telegram credit
+PASS single creation event published in durable outbox; no external Telegram request
+
+=== final-92847ec-notification-focused.log ===
+PASS isolated 14-service project, private ports, QA-owned volumes, local model and no Telegram egress credentials
+PASS anonymous navigation is blocked and unauthenticated actual chatbot REST request denied
+CASE notification-focused
+PASS authenticated AI route ready after 1 read-only probe(s)
+CASE notifications-fresh
+READOUT notifications-fresh: OK; elapsedMs=27026; structured=true; pending=false
+PASS fresh-session notifications exactly matched nonempty persisted owner-scoped records
+PASS CASE notifications-fresh
+CASE notification-history-reference
+READOUT notification-history-reference: OK; elapsedMs=42755; structured=true; pending=false
+PASS referenced credit status matched the same persisted banking record
+PASS CASE notification-history-reference
+CASE notifications-after-reference
+READOUT notifications-after-reference: OK; elapsedMs=8078; structured=true; pending=false
+PASS notifications after prior explicit credit reference exactly matched owner-scoped persisted records
+PASS CASE notifications-after-reference
+PASS CASE notification-focused
+
+Prior legacy attempts interrupted by stale expectation of unlinked control then localized curly apostrophe; exact two originally committed requests reused. Kafka initial recorder readiness, transient 503 and 500 after controlled restart: retained as failed attempts; final no-extra-replay resume passed. First outage setup pre-read 503; bounded authenticated readiness corrected harness only, retest passed.
+
+Verified command exit outcomes (observed at process completion):
+legacy initial 1 (linked fixture expected unlinked), resume1 1 (localized selector), resume2 0; AI browser 0; internal unified AI 0; onboarding 0; Kafka initial 1 (recorder), resume1 1 (transient HTTP503), resume2 1 (transient HTTP500), resume3 0 (bounded recovery, both fingerprints unchanged); outage initial 1 (transient HTTP503 before outage test action), retry All 0; contextual notifications 0.
+External real Telegram user interaction and exact Telegram consumer-outage/replay scenario were NOT executed on this candidate. Internal QA is not equivalent.

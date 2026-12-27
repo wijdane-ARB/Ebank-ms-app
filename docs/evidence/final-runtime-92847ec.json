@@ -1,0 +1,131 @@
+{
+  "source_commit": "92847ecfef7d52f8a40c0e04b061bd1a2b38d139",
+  "final_qa_images": [
+    {
+      "service": "ai-agent-service",
+      "image": "sha256:e6c4c559c7d9d9ddb158dd4a0fc4bfd75911d555d04a1910f77ee677d758e61e",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "telegram-bot",
+      "image": "sha256:9634a694d6958971c8b9ff7d1caeca532e43a31bc41b5f359f7e03665b79b2b4",
+      "state": "running",
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "credit-service",
+      "image": "sha256:ced35e8fde5fcce6c8fb92bc40df2a3da70063d0b343c74e6aa96bbb02c809c6",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "mcp-server",
+      "image": "sha256:6d7c0543c2a9fe0df3dd51e07ec8c6766aa5b2c4cf388a233cb7e99b272ce2bc",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "angular",
+      "image": "sha256:17d38ca674e9c10929d96d05b408ae9f0ac85beeaf4eb296072d954bec10655b",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "gateway",
+      "image": "sha256:5a19e1eca6d3c2d3f81689c4f93e0c2d6bfdcfc602b4db4b062b5c0e51ce77d0",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "ebank-service",
+      "image": "sha256:87d39969fb50aab93b05e5d1288bfc151df6da303c24d4c4bd4edf761bfc59c9",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "notification-service",
+      "image": "sha256:7b8590a16fdced90cfa3d0f48c29f8a0b7ef3d024f393d01f9e8e9c1abdf95a9",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "postgres",
+      "image": "sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "notification-postgres",
+      "image": "sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "customer",
+      "image": "sha256:0cc31b484cf225976e3dcd8f69a3012eef0f8da3bf8fd8f6e6216fe91c93ffca",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "kafka",
+      "image": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "discovery",
+      "image": "sha256:86928fc3b2c97d87deb4b9709c5da54638205bc322d536b935abcc828f12cc91",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "service": "keycloak",
+      "image": "sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3",
+      "state": "running",
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    }
+  ],
+  "restoration": {
+    "state": "restoration verified",
+    "restored": 20,
+    "official": 13,
+    "qaRunning": 0,
+    "paused": 3,
+    "http": 200,
+    "qaVolumesBefore": 6,
+    "qaVolumesAfter": 6,
+    "officialDataUnchanged": true,
+    "existingQaAssociationsPreserved": true,
+    "qaFinalInventoryPassed": true,
+    "checkedUtc": "2026-12-27T18:33:37.6110393Z"
+  }
+}

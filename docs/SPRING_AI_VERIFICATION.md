@@ -1,5 +1,8 @@
 # E-Bank Assistant — rapport de validation (27 décembre 2026)
 
+
+> **Rapport historique de la version 164 tests / Agent `0464180`.** Les résultats restent traçables à l'image et au code ci-dessous ; ils ne remplacent pas la recette de stabilisation ultérieure. Voir le [rapport de stabilisation actuel](FINAL_STABILIZATION_REPORT.md) : code figé `92847ecf`, 186 tests réussis, images source/archive au JAR identique, pannes finales All EXIT 0, validation web et bancaire. Le retest contextuel final et la restauration du 27 décembre sont validés dans ce rapport de stabilisation (18:33:37 UTC). La recette réseau du bot Telegram sur le candidat reste non exécutée.
+
 ## Décision de livraison
 
 **Candidat local révisable : recette Docker/web/bancaire PASS; Telegram externe non validé : accès Desktop expiré. Pas d'autorisation de remplacer le déploiement principal.** Branche `feature/spring-ai-banking-agent` issue de `a566848`. `main` distant vérifié initialement à `e4b55a7`; aucune publication. Le daemon a été repris sur autorisation; les 13 services officiels, les ports 4200/28090 et les données historiques demeurent préservés. Sept images sources modifiées construites; pile QA 14 services sur 14500/28500 et six volumes dédiés. Agent final code `0464180`, image `sha256:42354ae5a7cbe32c949dca9f1a2ebcdc4cc107aa7f8c3b18084c096f789812c6`. Les tests et preuves ci-après concernent uniquement des données fictives.
